@@ -4,9 +4,9 @@ BIBLIOTECA DE FUNCIONES DE C
 
 AUTOR: SERGIO JUAN ROLLÁN MORALEJO
 
-VERSIÓN NO: 3.2
+VERSIÓN NO: 4.0
 
-FECHA DE FINALIZACIÓN: 28-07-2023
+FECHA DE FINALIZACIÓN: 14-06-2026
 
 Objetivo de la biblioteca: reducir lo máximo posible el número de ".h" que se incluyan en todos los proyectos de C del usuario, a lo largo de aproximadamente 10000 lineas de código de funciones útiles y reutilizables. Se incluirá en los códigos fuente escribiendo al principio del documento la línea '#include "sergioteca.h"'.
 
