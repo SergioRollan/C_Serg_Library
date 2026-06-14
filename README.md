@@ -36,6 +36,11 @@ Sus aportaciones a la abstracción, legibilidad, portabilidad y comodidad del le
 - [CAPÍTULO 20: CÓDIGOS CORRECTORES DE ERRORES](#capítulo-20-códigos-correctores-de-errores)
 - [CAPÍTULO 21: HIPERPLANOS](#capítulo-21-hiperplanos)
 - [CAPÍTULO 22: AUTÓMATAS FINITOS](#capítulo-22-autómatas-finitos)
+- [CAPÍTULO 23: ESTADÍSTICA Y PROBABILIDAD](#capítulo-23-estadística-y-probabilidad)
+- [CAPÍTULO 24: INTERVALOS](#capítulo-24-intervalos)
+- [CAPÍTULO 25: POLINOMIOS](#capítulo-25-polinomios)
+- [CAPÍTULO 26: FUNCIONES MATEMÁTICAS f(x)](#capítulo-26-funciones-matemáticas-fx)
+- [CAPÍTULO 27: COMBINATORIA](#capítulo-27-combinatoria)
 
 ---
 
@@ -1180,14 +1185,15 @@ Todas las funciones de búsqueda de la biblioteca devuelven la posición del ele
 
 ### Tabla de eficiencia de los algoritmos de búsqueda
 
-| Algoritmo             | Mejor caso | Peor caso | Caso promedio |
-| --------------------- | ---------- | --------- | ------------- |
-| Búsqueda lineal       | O(1)       | O(n)      | O(n)          |
-| Búsqueda binaria      | O(1)       | O(log n)  | O(log n)      |
-| Búsqueda ternaria     | O(1)       | O(log₃ n) | O(log₃ n)     |
-| Búsqueda exponencial  | O(1)       | O(log n)  | O(log n)      |
-| Búsqueda por saltos   | O(1)       | O(√n)     | O(√n)         |
-| Búsqueda de Fibonacci | O(1)       | O(log n)  | O(log n)      |
+| Algoritmo             | Mejor caso | Peor caso | Caso promedio | Tipo de dato |
+| --------------------- | ---------- | --------- | ------------- | ------------ |
+| Búsqueda lineal       | O(1)       | O(n)      | O(n)          |  Cualquiera  |
+| Búsqueda binaria      | O(1)       | O(log n)  | O(log n)      |  Cualquiera  |
+| Búsqueda ternaria     | O(1)       | O(log₃ n) | O(log₃ n)     |  Cualquiera  |
+| Búsqueda exponencial  | O(1)       | O(log n)  | O(log n)      |  Cualquiera  |
+| Búsqueda por saltos   | O(1)       | O(√n)     | O(√n)         |  Cualquiera  |
+| Búsqueda de Fibonacci | O(1)       | O(log n)  | O(log n)      |  Cualquiera  |
+
 
 - **Notas:**
   - En la búsqueda lineal, el mejor caso es encontrar el elemento en la primera posición.
@@ -1284,24 +1290,27 @@ Cada algoritmo tiene ventajas y desventajas según el tipo y tamaño de los dato
 
 ### Tabla de eficiencia de los algoritmos de ordenación
 
-| Algoritmo       | Mejor caso   | Peor caso    | Caso promedio |
-| --------------- | ------------ | ------------ | ------------- |
-| Bubble Sort     | O(n)         | O(n²)        | O(n²)         |
-| Selection Sort  | O(n²)        | O(n²)        | O(n²)         |
-| Insertion Sort  | O(n)         | O(n²)        | O(n²)         |
-| Merge Sort      | O(n log n)   | O(n log n)   | O(n log n)    |
-| Quick Sort      | O(n log n)   | O(n²)        | O(n log n)    |
-| Shell Sort      | O(n log n)   | O(n²)        | O(n^1.5)      |
-| Gnome Sort      | O(n)         | O(n²)        | O(n²)         |
-| Comb Sort       | O(n log n)   | O(n²)        | O(n²)         |
-| Odd-Even Sort   | O(n)         | O(n²)        | O(n²)         |
-| Bitonic Sort    | O(log² n)    | O(log² n)    | O(log² n)     |
-| Pancake Sort    | O(n)         | O(n²)        | O(n²)         |
-| Stooge Sort     | O(n^{2.709}) | O(n^{2.709}) | O(n^{2.709})  |
-| Counting Sort   | O(n + k)     | O(n + k)     | O(n + k)      |
-| Radix Sort      | O(nk)        | O(nk)        | O(nk)         |
-| Bucket Sort     | O(n + k)     | O(n²)        | O(n + k)      |
-| Pigeonhole Sort | O(n + r)     | O(n + r)     | O(n + r)      |
+| Algoritmo       | Mejor caso   | Peor caso    | Caso promedio | Tipo de dato |
+| --------------- | ------------ | ------------ | ------------- | ------------ |
+| Bubble Sort     | O(n)         | O(n²)        | O(n²)         |  Cualquiera  |
+| Selection Sort  | O(n²)        | O(n²)        | O(n²)         |  Cualquiera  |
+| Insertion Sort  | O(n)         | O(n²)        | O(n²)         |  Cualquiera  |
+| Merge Sort      | O(n log n)   | O(n log n)   | O(n log n)    |  Cualquiera  |
+| Quick Sort      | O(n log n)   | O(n²)        | O(n log n)    |  Cualquiera  |
+| Shell Sort      | O(n log n)   | O(n²)        | O(n^1.5)      |  Cualquiera  |
+| Gnome Sort      | O(n)         | O(n²)        | O(n²)         |  Cualquiera  |
+| Comb Sort       | O(n log n)   | O(n²)        | O(n²)         |  Cualquiera  |
+| Odd-Even Sort   | O(n)         | O(n²)        | O(n²)         |  Cualquiera  |
+| Bitonic Sort    | O(log² n)    | O(log² n)    | O(log² n)     |  Cualquiera  |
+| Pancake Sort    | O(n)         | O(n²)        | O(n²)         |  Cualquiera  |
+| Stooge Sort     | O(n^{2.709}) | O(n^{2.709}) | O(n^{2.709})  |  Cualquiera  |
+| Cycle Sort      | O(n²)        | O(n²)        | O(n²)         |  Cualquiera  |
+| Sleep Sort      | O(n + máx)   | O(n + máx)   | O(n + máx)    |  Cualquiera  |
+| Counting Sort   | O(n + k)     | O(n + k)     | O(n + k)      | **Solo enteros** |
+| Radix Sort      | O(nk)        | O(nk)        | O(nk)         | **Solo enteros** |
+| Bucket Sort     | O(n + k)     | O(n²)        | O(n + k)      | **Solo enteros** |
+| Pigeonhole Sort | O(n + r)     | O(n + r)     | O(n + r)      | **Solo enteros** |
+
 
 - **Notas:**
   - n: número de elementos a ordenar.
@@ -1344,6 +1353,47 @@ printf("Ana roba: "); mostrarCarta(robada); printf("\n");
 free(mazo);
 for (int i = 0; i < j->numJugadores; i++) free(j->jugadores[i].mano.cartas);
 free(j->jugadores); free(j);
+```
+
+### Baraja configurable y calculadora de probabilidades de manos
+
+Además de la baraja estándar, la biblioteca incluye una **calculadora de probabilidades de manos** sobre una baraja configurable, que permite definir cuántos palos hay, cuántas cartas tiene cada palo, cuántos jokers (comodines normales) y cuántos wonders (comodines superiores que van solos y nunca se emparejan).
+
+#### Estructura de datos
+
+- **barajaConfig**: Configuración de la baraja:
+  - `numPalos`: número de palos distintos.
+  - `cartasPorPalo`: número de valores (cartas) de cada palo.
+  - `numJokers`: comodines que pueden emparejarse con cualquier carta.
+  - `numWonders`: comodines superiores que van solos (nunca emparejan; **máximo 1 por mano**).
+
+El total de cartas es `numPalos·cartasPorPalo + numJokers + numWonders`. Los jokers se generan con palo `joker` y los wonders con palo `wonder` (nuevos valores del enum `palo`).
+
+#### Funciones de probabilidades
+
+Todas parten del mismo modelo: un array de **`requisitoMano`** con tipos `REQ_CARTAS_DE_VALOR`, `REQ_JOKERS`, `REQ_WONDERS`, `REQ_PAREJAS_MIN`, `REQ_TRIOS_MIN`, `REQ_CUARTETOS_MIN`, `REQ_SUPERIORES_MIN`.
+
+- **`boolean manoCumpleRequisitos(...)`**: comprueba si una mano cumple todos los requisitos (usa internamente `contarParejasMano`, `contarTriosMano`, `contarCuartetosMano`, `contarSuperioresMano`).
+- **`double probManoExacta(...)`**: probabilidad **exacta**. Si hay un solo requisito de parejas/tríos/cuartetos/superiores, delega en la combinatoria correspondiente; si son solo requisitos de composición (valor/jokers/wonders), usa hipergeométrica; si mezcla tipos no resolubles, delega en `probManoMonteCarlo`.
+- **`double probManoMonteCarlo(...)`**: probabilidad **Monte Carlo** (10 millones de simulaciones por defecto) usando `manoCumpleRequisitos`.
+- **`probParejasEnMano` / `probTriosEnMano` / `probCuartetosEnMano` / `probCartasSuperioresEnMano`**: atajos Monte Carlo → `probManoMonteCarlo` con un requisito.
+- **`probParejasEnManoExacta` / `probTriosEnManoExacta` / `probCuartetosEnManoExacta` / `probCartasSuperioresExacta`**: atajos exactos → `probManoExacta` o combinatoria interna.
+
+> **Nunca puede haber más de un wonder en la misma mano.** Los jokers actúan como comodines; los wonders nunca se emparejan.
+
+#### Ejemplo de probabilidades de manos
+
+```c
+barajaConfig b = {4, 13, 2, 2};
+requisitoMano reqs[] = {
+    {REQ_CARTAS_DE_VALOR, 4, 13},
+    {REQ_CARTAS_DE_VALOR, 4, 12},
+    {REQ_JOKERS,          2,  0},
+    {REQ_WONDERS,         1,  0}
+};
+printf("P exacta = %.10f\n", probManoExacta(b, 14, reqs, 4));
+printf("P MC     = %.10f\n", probManoMonteCarlo(b, 14, reqs, 4, 0));
+printf("P >=2 cuartetos (exacta) = %.6f\n", probCuartetosEnManoExacta(b, 14, 2));
 ```
 
 <a name="capítulo-18-diagramas-de-gantt"></a>
@@ -1705,3 +1755,216 @@ destruirAutomata(automata);
 - **Flexibilidad**: Los nombres de estados pueden ser cualquier string, no solo caracteres individuales.
 
 Esta funcionalidad es esencial para aplicaciones de procesamiento de lenguajes, validación de patrones, compiladores, análisis léxico y cualquier sistema que requiera reconocimiento de cadenas según reglas específicas.
+
+<a name="capítulo-23-estadística-y-probabilidad"></a>
+
+## -------------- CAPÍTULO 23: ESTADÍSTICA Y PROBABILIDAD --------------
+
+La biblioteca incluye un módulo de estadística y probabilidad que cubre la probabilidad de conjuntos de sucesos, la distribución normal, la distribución binomial y la aproximación de la binomial a la normal con corrección de Yates.
+
+### Probabilidad de conjuntos de sucesos
+
+- **double probabilidadUnion(double pa, double pb, double pInterseccion)**: Calcula `P(A∪B) = P(A) + P(B) − P(A∩B)`.
+- **double probabilidadUnionIncompatibles(double pa, double pb)**: Unión de sucesos incompatibles: `P(A∪B) = P(A) + P(B)`.
+- **double probabilidadInterseccionIndependientes(double pa, double pb)**: Intersección de sucesos independientes: `P(A∩B) = P(A)·P(B)`.
+- **double probabilidadInterseccionCondicional(double pCondicionada, double pCondicionante)**: `P(A∩B) = P(A|B)·P(B)`.
+- **double probabilidadCondicional(double pInterseccion, double pCondicionante)**: Probabilidad condicional `P(A|B) = P(A∩B)/P(B)` (devuelve `-1` si `P(B)=0`).
+- **boolean sonIndependientes(double pa, double pb, double pInterseccion)**: Comprueba si `P(A∩B) = P(A)·P(B)`.
+- **boolean sonIncompatibles(double pInterseccion)**: Comprueba si `P(A∩B) = 0`.
+
+### Distribución normal
+
+- **double densidadNormal(double x, double mu, double sigma)**: Función de densidad de `N(μ, σ²)`.
+- **double distribucionNormal(double x, double mu, double sigma)**: Función de distribución acumulada `P(X ≤ x)` (implementada con `erfc`).
+- **double distribucionNormalEstandar(double z)**: CDF de la normal estándar `N(0,1)`.
+- **double probabilidadNormalEntre(double a, double b, double mu, double sigma)**: `P(a ≤ X ≤ b)`.
+
+### Distribución binomial
+
+- **double probabilidadBinomial(int n, int k, double p)**: Probabilidad puntual `P(X = k)` de una `B(n, p)`.
+- **double probabilidadBinomialAcumulada(int n, int k, double p)**: `P(X ≤ k)`.
+- **double probabilidadBinomialEntre(int n, int k1, int k2, double p)**: `P(k1 ≤ X ≤ k2)`.
+
+### Aproximación de la binomial a la normal (corrección de Yates)
+
+Cuando `n` es grande, una `B(n,p)` se aproxima por `N(np, np(1−p))`. La corrección de continuidad de Yates ajusta el cálculo añadiendo ±0.5 a los límites discretos.
+
+- **double binomialAproximadaNormal(int n, int k, double p, boolean correccionYates)**: Aproxima `P(X = k)`. Con Yates: `P(k−0.5 ≤ N ≤ k+0.5)`.
+- **double binomialAproximadaNormalEntre(int n, int k1, int k2, double p, boolean correccionYates)**: Aproxima `P(k1 ≤ X ≤ k2)`. Con Yates usa el rango `[k1−0.5, k2+0.5]`.
+- **double combinacionesD(int n, int k)**: Combinaciones en coma flotante (evita desbordamientos en cálculos probabilísticos).
+
+### Ejemplo de uso básico
+
+```c
+printf("P(AuB) = %.3f\n", probabilidadUnion(0.5, 0.3, 0.1));   // 0.700
+printf("P(A|B) = %.3f\n", probabilidadCondicional(0.1, 0.3));  // 0.333
+printf("N(0,1) P(X<=1.96) = %.4f\n", distribucionNormal(1.96, 0, 1)); // 0.9750
+printf("B(10,0.5) P(X=5) = %.4f\n", probabilidadBinomial(10, 5, 0.5)); // 0.2461
+printf("Aprox. normal con Yates = %.4f\n", binomialAproximadaNormal(10, 5, 0.5, TRUE));
+```
+
+<a name="capítulo-24-intervalos"></a>
+
+## -------------- CAPÍTULO 24: INTERVALOS --------------
+
+La biblioteca incluye un módulo de intervalos reales que soporta intervalos cerrados, abiertos, semiabiertos y semirrectas, así como conjuntos de intervalos (uniones de intervalos disjuntos), con sus operaciones de unión e intersección.
+
+### Estructuras de datos
+
+- **intervalo**: Representa un intervalo mediante sus extremos y si están incluidos:
+
+  - `inf`, `sup`: extremos inferior y superior (pueden ser `-INFINITY` / `+INFINITY` para semirrectas).
+  - `infIncluido`, `supIncluido`: booleanos que indican si cada extremo pertenece al intervalo.
+  - `vacio`: `TRUE` si el intervalo es el conjunto vacío.
+
+- **conjuntoIntervalos**: Representa la unión de varios intervalos disjuntos:
+  - `trozos`: array de intervalos.
+  - `numTrozos`: número de intervalos.
+
+### Constructores
+
+- **intervalo crearIntervalo(double inf, double sup, boolean infIncluido, boolean supIncluido)**: Constructor genérico.
+- **intervalo intervaloCerrado(double a, double b)**: `[a, b]`.
+- **intervalo intervaloAbierto(double a, double b)**: `(a, b)`.
+- **intervalo intervaloSemiabiertoIzq(double a, double b)**: `(a, b]`.
+- **intervalo intervaloSemiabiertoDer(double a, double b)**: `[a, b)`.
+- **intervalo semirrectaInferior(double b, boolean incluido)**: `(−∞, b]` o `(−∞, b)`.
+- **intervalo semirrectaSuperior(double a, boolean incluido)**: `[a, +∞)` o `(a, +∞)`.
+- **intervalo rectaReal(void)**: `(−∞, +∞)`.
+- **intervalo intervaloVacio(void)**: conjunto vacío.
+
+### Operaciones
+
+- **boolean perteneceIntervalo(intervalo i, double x)**: Indica si `x ∈ i`.
+- **intervalo interseccionIntervalos(intervalo a, intervalo b)**: Intersección de dos intervalos.
+- **conjuntoIntervalos unionIntervalos(intervalo a, intervalo b)**: Unión (uno o dos trozos según se solapen).
+- **void mostrarIntervalo(intervalo i)**: Muestra el intervalo en notación matemática.
+- **conjuntoIntervalos unionConjuntos / interseccionConjuntos(...)**: Operaciones entre conjuntos de intervalos (resultado normalizado).
+- **conjuntoIntervalos normalizarConjunto(conjuntoIntervalos c)**: Ordena y funde intervalos solapados/contiguos.
+- **void mostrarConjuntoIntervalos(conjuntoIntervalos c)** y **void liberarConjuntoIntervalos(conjuntoIntervalos \*c)**.
+
+### Ejemplo de uso básico
+
+```c
+intervalo a = intervaloCerrado(0, 5);   // [0, 5]
+intervalo b = intervaloAbierto(3, 8);   // (3, 8)
+mostrarIntervalo(interseccionIntervalos(a, b)); // (3, 5]
+conjuntoIntervalos u = unionIntervalos(a, b);
+mostrarConjuntoIntervalos(u);                   // [0, 8)
+liberarConjuntoIntervalos(&u);
+```
+
+<a name="capítulo-25-polinomios"></a>
+
+## -------------- CAPÍTULO 25: POLINOMIOS --------------
+
+La biblioteca incluye un módulo de polinomios de grado arbitrario con coeficientes reales, sus operaciones aritméticas y la regla de Ruffini.
+
+### Estructura de datos
+
+- **polinomio**: Polinomio de grado arbitrario:
+  - `coef`: array de coeficientes, donde `coef[i]` acompaña a `xⁱ` (`coef[0]` es el término independiente).
+  - `grado`: grado del polinomio.
+
+### Funciones principales
+
+- **polinomio crearPolinomio(int grado)** / **polinomio crearPolinomioDesde(const double \*coef, int grado)**: Creación.
+- **double evaluarPolinomio(polinomio p, double x)**: Evalúa `p(x)` (método de Horner).
+- **void mostrarPolinomio(polinomio p)**: Muestra el polinomio de mayor a menor grado.
+- **polinomio sumarPolinomios / restarPolinomios / multiplicarPolinomios(polinomio a, polinomio b)**: Aritmética de polinomios.
+- **int dividirPolinomios(polinomio dividendo, polinomio divisor, polinomio \*cociente, polinomio \*resto)**: División larga, devuelve cociente y resto.
+- **int ruffiniPolinomio(polinomio p, double raiz, polinomio \*cociente, double \*resto)**: Aplica Ruffini con la raíz dada y **dibuja la tabla clásica de Ruffini en consola**.
+- **void aplicarRuffini(polinomio p)**: Busca raíces racionales y aplica Ruffini repetidamente, mostrando todo el proceso de factorización por consola.
+- **void liberarPolinomio(polinomio \*p)**.
+
+### Ejemplo de uso básico
+
+```c
+double c[] = {-6, 11, -6, 1};   // x^3 - 6x^2 + 11x - 6 = (x-1)(x-2)(x-3)
+polinomio p = crearPolinomioDesde(c, 3);
+mostrarPolinomio(p);            // x^3 - 6x^2 + 11x - 6
+aplicarRuffini(p);              // imprime la tabla de Ruffini y las raíces 1, 2, 3
+liberarPolinomio(&p);
+```
+
+<a name="capítulo-26-funciones-matemáticas-fx"></a>
+
+## -------------- CAPÍTULO 26: FUNCIONES MATEMÁTICAS f(x) --------------
+
+La biblioteca incluye un módulo para representar funciones matemáticas `f(x)` como árboles de expresión, con soporte para definiciones a trozos, raíces, logaritmos, fracciones, exponenciales y funciones trigonométricas. Permite calcular el dominio, derivadas, límites y asíntotas.
+
+### Estructuras de datos
+
+- **expresion** (`nodoFuncion*`): Árbol de expresión cuyos nodos pueden ser: constante, variable `x`, suma, resta, multiplicación, división, potencia, raíz n-ésima, logaritmo en cualquier base, logaritmo natural, exponencial, seno, coseno, tangente y negación.
+- **funcionMatematica**: Función definida a trozos, formada por un array de `trozoFuncion` (cada trozo es una `expresion` válida en un `intervalo`).
+- **asintotas**: Almacena las asíntotas verticales, horizontales y oblicuas encontradas.
+
+### Constructores de expresiones
+
+- **expresion exprConstante(double v)**: Constante.
+- **expresion exprVariable(void)**: La variable `x`.
+- **expresion exprBinaria(tipoNodoFuncion tipo, expresion izq, expresion der)**: Operación binaria (`NODO_SUMA`, `NODO_RESTA`, `NODO_MULT`, `NODO_DIV`, `NODO_POTENCIA`, `NODO_RAIZ`, `NODO_LOG`).
+- **expresion exprUnaria(tipoNodoFuncion tipo, expresion arg)**: Operación unaria (`NODO_LN`, `NODO_EXP`, `NODO_SIN`, `NODO_COS`, `NODO_TAN`, `NODO_NEG`).
+
+### Cálculo
+
+- **double evaluarExpresion(expresion e, double x)**: Evalúa la función (devuelve `NAN` donde no está definida).
+- **expresion derivarExpresion(expresion e)**: Calcula la **derivada simbólica** respecto de `x`.
+- **double limiteExpresion(expresion e, double x0, int direccion)**: Calcula el **límite** cuando `x → x0`. `x0` puede ser `INFINITY` o `−INFINITY`; `direccion` vale `0` (ambos lados), `−1` (izquierda) o `+1` (derecha).
+- **conjuntoIntervalos dominioExpresion(expresion e)**: Calcula el **dominio** filtrando logaritmos, raíces y denominadores, construyendo los intervalos donde la función está definida e intersecándolos/uniéndolos automáticamente.
+- **asintotas calcularAsintotas(expresion e)** / **void mostrarAsintotas(asintotas a)**: Calcula y muestra las **asíntotas** verticales, horizontales y oblicuas.
+
+### Funciones definidas a trozos
+
+- **funcionMatematica crearFuncion(trozoFuncion \*trozos, int numTrozos)**: Crea la función a trozos.
+- **double evaluarFuncion(funcionMatematica f, double x)**: Evalúa el trozo correspondiente.
+- **conjuntoIntervalos dominioFuncion(funcionMatematica f)**: Dominio como unión de los dominios de cada trozo intersecados con su intervalo de validez.
+- **void mostrarFuncion(funcionMatematica f)** y **void liberarFuncion(funcionMatematica \*f)**.
+
+### Ejemplo de uso básico
+
+```c
+// f(x) = ln(x) / (x - 2)
+expresion f = exprBinaria(NODO_DIV,
+                          exprUnaria(NODO_LN, exprVariable()),
+                          exprBinaria(NODO_RESTA, exprVariable(), exprConstante(2)));
+conjuntoIntervalos dom = dominioExpresion(f);
+mostrarConjuntoIntervalos(dom);          // (0, 2) U (2, +inf)
+expresion df = derivarExpresion(f);      // derivada simbólica
+asintotas as = calcularAsintotas(f);
+mostrarAsintotas(as);                    // asíntota vertical en x = 2, etc.
+liberarAsintotas(&as);
+liberarConjuntoIntervalos(&dom);
+liberarExpresion(df);
+liberarExpresion(f);
+```
+
+> **Nota:** el dominio, los límites y las asíntotas se calculan de forma **numérica** (muestreo y refinamiento por bisección), por lo que son aproximaciones muy fiables para funciones habituales. La derivada, en cambio, es **simbólica** y exacta.
+
+<a name="capítulo-27-combinatoria"></a>
+
+## -------------- CAPÍTULO 27: COMBINATORIA --------------
+
+La biblioteca incluye funciones de combinatoria general: variaciones, combinaciones y permutaciones, con y sin repetición.
+
+### Funciones principales
+
+- **long combinaciones(int n, int m)**: Combinaciones de `n` elementos tomados de `m` en `m` (sin repetición): `C(n,m) = n! / (m!·(n−m)!)`.
+- **long combinacionesConRepeticion(int n, int m)**: Combinaciones con repetición: `CR(n,m) = C(n+m−1, m)`.
+- **long variaciones(int n, int m)**: Variaciones sin repetición: `V(n,m) = n! / (n−m)!`.
+- **long variacionesConRepeticion(int n, int m)**: Variaciones con repetición: `VR(n,m) = nᵐ`.
+- **long permutaciones(int n)**: Permutaciones sin repetición: `P(n) = n!`.
+- **long permutacionesConRepeticion(int n, const int \*ms, int k)**: Permutaciones con repetición: `P(n; m₁,…,m_k) = n! / (m₁!·…·m_k!)`.
+- **double combinacionesD(int n, int k)**: Versión en coma flotante de las combinaciones, útil para `n` grandes sin desbordamiento.
+
+### Ejemplo de uso básico
+
+```c
+printf("C(5,2) = %ld\n", combinaciones(5, 2));        // 10
+printf("CR(5,2) = %ld\n", combinacionesConRepeticion(5, 2)); // 15
+printf("V(5,2) = %ld\n", variaciones(5, 2));          // 20
+printf("VR(5,2) = %ld\n", variacionesConRepeticion(5, 2));   // 25
+printf("P(4) = %ld\n", permutaciones(4));             // 24
+int ms[] = {2, 2, 1};
+printf("P(5;2,2,1) = %ld\n", permutacionesConRepeticion(5, ms, 3)); // 30
+```

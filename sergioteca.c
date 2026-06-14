@@ -3918,12 +3918,12 @@ int descomponerFactoresPrimos(int n, int *factores) {
     return count;
 }
 
-// Devuelve 1 si x es raíz del polinomio de grado n con coeficientes coef[]
-static int esRaizPoli(const int *coef, int grado, int x) {
-    int res = coef[0];
-    for (int i = 1; i <= grado; i++)
-        res = res * x + coef[i];
-    return res == 0;
+// Devuelve el resto de dividir el polinomio entero entre (x - raiz) mediante Ruffini.
+static int restoRuffiniInt(const int *coef, int grado, int raiz) {
+    if (grado <= 0) return coef[0];
+    int prev = coef[0];
+    for (int i = 1; i < grado; i++) prev = prev * raiz + coef[i];
+    return prev * raiz + coef[grado];
 }
 
 // Aplica Ruffini y reduce el polinomio en grado
@@ -3954,7 +3954,7 @@ int descomponerPolinomioRuffini(const int *coef, int grado, int *raices) {
             if (cte % d == 0) {
                 for (int signo = -1; signo <= 1; signo += 2) {
                     int r = d * signo;
-                    if (esRaizPoli(actual, actual_grado, r)) {
+                    if (restoRuffiniInt(actual, actual_grado, r) == 0) {
                         raices[num_raices++] = r;
                         ruffini(actual, actual_grado, r, temp);
                         for (int i = 0; i < actual_grado; i++) actual[i] = temp[i];
@@ -8786,4 +8786,1818 @@ double calcularProbabilidadPuntosParciales(int* puntuaciones, int tam, int repet
 
     if (totales == 0) return 0.0;
     return (double)favorables / totales * 100.0;
+}
+
+
+/*****************************************************************************************************************/
+/********************************************** ESTADÍSTICA *****************************************************/
+/*****************************************************************************************************************/
+
+/**
+ * Calcula las combinaciones de n sobre k en coma flotante, evitando desbordamientos.
+ * @param n Número total de elementos.
+ * @param k Número de elementos a elegir.
+ * @return C(n,k) como double, o 0 si los parámetros no son válidos.
+ */
+double combinacionesD(int n, int k) {
+    if (k < 0 || n < 0 || k > n) return 0.0;
+    if (k > n - k) k = n - k;
+    double res = 1.0;
+    for (int i = 0; i < k; i++) res = res * (double)(n - i) / (double)(i + 1);
+    return res;
+}
+
+/**
+ * Probabilidad de la unión de dos sucesos: P(A∪B) = P(A) + P(B) - P(A∩B).
+ * @param pa Probabilidad de A.
+ * @param pb Probabilidad de B.
+ * @param pInterseccion Probabilidad de A∩B.
+ * @return Probabilidad de A∪B.
+ */
+double probabilidadUnion(double pa, double pb, double pInterseccion) {
+    return pa + pb - pInterseccion;
+}
+
+/**
+ * Probabilidad de la intersección de dos sucesos: P(A∩B) = P(A) + P(B) - P(A∪B).
+ * @param pa Probabilidad de A.
+ * @param pb Probabilidad de B.
+ * @param pInterseccion Probabilidad de A∪B.
+ * @return Probabilidad de A∩B.
+ */
+double probabilidadInterseccion(double pa, double pb, double pUnion) {
+    return pa + pb - pUnion;
+}
+
+/**
+ * Probabilidad de la unión de dos sucesos incompatibles (mutuamente excluyentes):
+ * P(A∪B) = P(A) + P(B), ya que P(A∩B) = 0.
+ * @param pa Probabilidad de A.
+ * @param pb Probabilidad de B.
+ * @return Probabilidad de A∪B.
+ */
+double probabilidadUnionIncompatibles(double pa, double pb) {
+    return pa + pb;
+}
+
+/**
+ * Probabilidad de la intersección de dos sucesos independientes: P(A∩B) = P(A)·P(B).
+ * @param pa Probabilidad de A.
+ * @param pb Probabilidad de B.
+ * @return Probabilidad de A∩B.
+ */
+double probabilidadInterseccionIndependientes(double pa, double pb) {
+    return pa * pb;
+}
+
+/**
+ * Probabilidad de la intersección a partir de la condicional: P(A∩B) = P(A|B)·P(B).
+ * @param pCondicionada Probabilidad condicional P(A|B).
+ * @param pCondicionante Probabilidad del suceso condicionante P(B).
+ * @return Probabilidad de A∩B.
+ */
+double probabilidadInterseccionCondicional(double pCondicionada, double pCondicionante) {
+    return pCondicionada * pCondicionante;
+}
+
+/**
+ * Probabilidad condicional: P(A|B) = P(A∩B) / P(B).
+ * @param pInterseccion Probabilidad de A∩B.
+ * @param pCondicionante Probabilidad del suceso condicionante P(B).
+ * @return P(A|B), o -1 si P(B) = 0.
+ */
+double probabilidadCondicional(double pInterseccion, double pCondicionante) {
+    if (pCondicionante == 0.0) return -1.0;
+    return pInterseccion / pCondicionante;
+}
+
+/**
+ * Comprueba si dos sucesos son independientes: P(A∩B) == P(A)·P(B).
+ * @param pa Probabilidad de A.
+ * @param pb Probabilidad de B.
+ * @param pInterseccion Probabilidad de A∩B.
+ * @return TRUE si son independientes (con tolerancia 1e-9), FALSE en caso contrario.
+ */
+boolean sonIndependientes(double pa, double pb, double pInterseccion) {
+    return fabs(pInterseccion - pa * pb) < 1e-9 ? TRUE : FALSE;
+}
+
+/**
+ * Comprueba si dos sucesos son incompatibles (mutuamente excluyentes): P(A∩B) == 0.
+ * @param pa Probabilidad de A.
+ * @param pb Probabilidad de B.
+ * @param pUnion Probabilidad de A∪B.
+ * @return TRUE si son incompatibles, FALSE en caso contrario.
+ */
+boolean sonIncompatibles(double pa, double pb, double pUnion) {
+    return fabs(probabilidadInterseccion(pa, pb, pUnion)) < 1e-9 ? TRUE : FALSE;
+}
+
+/**
+ * Función de densidad de la distribución normal N(mu, sigma^2).
+ * @param x Punto donde evaluar la densidad.
+ * @param mu Media.
+ * @param sigma Desviación estándar (> 0).
+ * @return Valor de la densidad en x.
+ */
+double densidadNormal(double x, double mu, double sigma) {
+    if (sigma <= 0.0) return 0.0;
+    double z = (x - mu) / sigma;
+    return exp(-0.5 * z * z) / (sigma * sqrt(2.0 * M_PI));
+}
+
+/**
+ * Función de distribución acumulada de la normal estándar N(0,1): P(Z <= z).
+ * @param z Valor tipificado.
+ * @return P(Z <= z).
+ */
+double distribucionNormalEstandar(double z) {
+    return 0.5 * erfc(-z / sqrt(2.0));
+}
+
+/**
+ * Función de distribución acumulada de la normal N(mu, sigma^2): P(X <= x).
+ * @param x Punto donde evaluar.
+ * @param mu Media.
+ * @param sigma Desviación estándar (> 0).
+ * @return P(X <= x).
+ */
+double distribucionNormal(double x, double mu, double sigma) {
+    if (sigma <= 0.0) return 0.0;
+    return distribucionNormalEstandar((x - mu) / sigma);
+}
+
+/**
+ * Probabilidad de que una normal caiga entre a y b: P(a <= X <= b).
+ * @param a Límite inferior.
+ * @param b Límite superior.
+ * @param mu Media.
+ * @param sigma Desviación estándar (> 0).
+ * @return P(a <= X <= b).
+ */
+double probabilidadNormalEntre(double a, double b, double mu, double sigma) {
+    return distribucionNormal(b, mu, sigma) - distribucionNormal(a, mu, sigma);
+}
+
+/**
+ * Probabilidad puntual de la distribución binomial B(n, p): P(X = k).
+ * @param n Número de ensayos.
+ * @param k Número de éxitos.
+ * @param p Probabilidad de éxito (0 <= p <= 1).
+ * @return P(X = k).
+ */
+double probabilidadBinomial(int n, int k, double p) {
+    if (k < 0 || k > n || p < 0.0 || p > 1.0) return 0.0;
+    return combinacionesD(n, k) * pow(p, k) * pow(1.0 - p, n - k);
+}
+
+/**
+ * Probabilidad acumulada de la binomial B(n, p): P(X <= k).
+ * @param n Número de ensayos.
+ * @param k Número de éxitos máximo.
+ * @param p Probabilidad de éxito.
+ * @return P(X <= k).
+ */
+double probabilidadBinomialAcumulada(int n, int k, double p) {
+    if (k < 0) return 0.0;
+    if (k >= n) return 1.0;
+    double suma = 0.0;
+    for (int i = 0; i <= k; i++) suma += probabilidadBinomial(n, i, p);
+    return suma;
+}
+
+/**
+ * Probabilidad de que una binomial caiga entre k1 y k2: P(k1 <= X <= k2).
+ * @param n Número de ensayos.
+ * @param k1 Límite inferior.
+ * @param k2 Límite superior.
+ * @param p Probabilidad de éxito.
+ * @return P(k1 <= X <= k2).
+ */
+double probabilidadBinomialEntre(int n, int k1, int k2, double p) {
+    if (k1 > k2) return 0.0;
+    if (k1 < 0) k1 = 0;
+    if (k2 > n) k2 = n;
+    double suma = 0.0;
+    for (int i = k1; i <= k2; i++) suma += probabilidadBinomial(n, i, p);
+    return suma;
+}
+
+/**
+ * Aproxima P(X = k) de una binomial B(n,p) mediante la normal N(np, np(1-p)).
+ * Si correccionYates es TRUE aplica la corrección de continuidad de Yates:
+ * P(X = k) ≈ P(k-0.5 <= N <= k+0.5).
+ * @param n Número de ensayos.
+ * @param k Número de éxitos.
+ * @param p Probabilidad de éxito.
+ * @param correccionYates TRUE para aplicar corrección por continuidad.
+ * @return Aproximación normal de P(X = k).
+ */
+double binomialAproximadaNormal(int n, int k, double p, boolean correccionYates) {
+    double mu = n * p;
+    double sigma = sqrt(n * p * (1.0 - p));
+    if (sigma <= 0.0) return 0.0;
+    if (correccionYates)
+        return probabilidadNormalEntre(k - 0.5, k + 0.5, mu, sigma);
+    return densidadNormal(k, mu, sigma);
+}
+
+/**
+ * Aproxima P(k1 <= X <= k2) de una binomial B(n,p) mediante la normal.
+ * Con corrección de Yates usa el rango [k1-0.5, k2+0.5].
+ * @param n Número de ensayos.
+ * @param k1 Límite inferior.
+ * @param k2 Límite superior.
+ * @param p Probabilidad de éxito.
+ * @param correccionYates TRUE para aplicar corrección por continuidad.
+ * @return Aproximación normal de P(k1 <= X <= k2).
+ */
+double binomialAproximadaNormalEntre(int n, int k1, int k2, double p, boolean correccionYates) {
+    double mu = n * p;
+    double sigma = sqrt(n * p * (1.0 - p));
+    if (sigma <= 0.0) return 0.0;
+    double a = k1, b = k2;
+    if (correccionYates) { a = k1 - 0.5; b = k2 + 0.5; }
+    return probabilidadNormalEntre(a, b, mu, sigma);
+}
+
+
+/*****************************************************************************************************************/
+/*********************************************** INTERVALOS *****************************************************/
+/*****************************************************************************************************************/
+
+/**
+ * Crea un intervalo genérico a partir de sus extremos y de si están incluidos.
+ * Usa -INFINITY o +INFINITY para representar semirrectas.
+ * @param inf Extremo inferior.
+ * @param sup Extremo superior.
+ * @param infIncluido TRUE si el extremo inferior pertenece al intervalo.
+ * @param supIncluido TRUE si el extremo superior pertenece al intervalo.
+ * @return Intervalo creado (vacío si inf > sup o si es un punto sin inclusión).
+ */
+intervalo crearIntervalo(double inf, double sup, boolean infIncluido, boolean supIncluido) {
+    intervalo i;
+    if (isinf(inf)) infIncluido = FALSE;
+    if (isinf(sup)) supIncluido = FALSE;
+    if (inf > sup || (inf == sup && !(infIncluido && supIncluido))) {
+        i.inf = 0; i.sup = 0; i.infIncluido = FALSE; i.supIncluido = FALSE; i.vacio = TRUE;
+        return i;
+    }
+    i.inf = inf; i.sup = sup; i.infIncluido = infIncluido; i.supIncluido = supIncluido; i.vacio = FALSE;
+    return i;
+}
+
+intervalo intervaloCerrado(double a, double b)       { return crearIntervalo(a, b, TRUE, TRUE); }
+intervalo intervaloAbierto(double a, double b)        { return crearIntervalo(a, b, FALSE, FALSE); }
+intervalo intervaloSemiabiertoIzq(double a, double b) { return crearIntervalo(a, b, FALSE, TRUE); }   // (a, b]
+intervalo intervaloSemiabiertoDer(double a, double b) { return crearIntervalo(a, b, TRUE, FALSE); }   // [a, b)
+intervalo semirrectaInferior(double b, boolean incluido) { return crearIntervalo(-INFINITY, b, FALSE, incluido); } // (-inf, b]
+intervalo semirrectaSuperior(double a, boolean incluido) { return crearIntervalo(a, INFINITY, incluido, FALSE); }  // [a, +inf)
+intervalo rectaReal(void) { return crearIntervalo(-INFINITY, INFINITY, FALSE, FALSE); }
+
+intervalo intervaloVacio(void) {
+    intervalo i = {0, 0, FALSE, FALSE, TRUE};
+    return i;
+}
+
+boolean intervaloEsVacio(intervalo i) { return i.vacio; }
+
+/**
+ * Indica si un valor pertenece a un intervalo.
+ * @param i Intervalo.
+ * @param x Valor a comprobar.
+ * @return TRUE si x pertenece a i, FALSE en caso contrario.
+ */
+boolean perteneceIntervalo(intervalo i, double x) {
+    if (i.vacio) return FALSE;
+    if (x < i.inf || (x == i.inf && !i.infIncluido)) return FALSE;
+    if (x > i.sup || (x == i.sup && !i.supIncluido)) return FALSE;
+    return TRUE;
+}
+
+/**
+ * Calcula la intersección de dos intervalos.
+ * @param a Primer intervalo.
+ * @param b Segundo intervalo.
+ * @return Intervalo intersección (puede ser vacío).
+ */
+intervalo interseccionIntervalos(intervalo a, intervalo b) {
+    if (a.vacio || b.vacio) return intervaloVacio();
+    if(a.inf > b.sup || a.sup < b.inf) return intervaloVacio();
+
+    if(a.inf == b.sup && a.infIncluido && b.supIncluido) return intervaloCerrado(a.inf, b.sup);
+    if(a.sup == b.inf && a.supIncluido && b.infIncluido) return intervaloCerrado(a.sup, b.inf);
+    if(a.inf == b.sup && !(a.infIncluido || b.supIncluido)) return intervaloVacio();
+    if(a.sup == b.inf && !(a.supIncluido || b.infIncluido)) return intervaloVacio();
+
+    double inf; boolean infInc;
+    if (a.inf > b.inf)      { inf = a.inf; infInc = a.infIncluido; }
+    else if (a.inf < b.inf) { inf = b.inf; infInc = b.infIncluido; }
+    else                    { inf = a.inf; infInc = a.infIncluido && b.infIncluido; }
+
+    double sup; boolean supInc;
+    if (a.sup < b.sup)      { sup = a.sup; supInc = a.supIncluido; }
+    else if (a.sup > b.sup) { sup = b.sup; supInc = b.supIncluido; }
+    else                    { sup = a.sup; supInc = a.supIncluido && b.supIncluido; }
+
+    return crearIntervalo(inf, sup, infInc, supInc);
+}
+
+// Indica si dos intervalos no vacíos se solapan o se tocan (su unión es un único intervalo).
+static boolean intervalosSeUnen(intervalo a, intervalo b) {
+    if (a.inf > b.inf) { intervalo t = a; a = b; b = t; } // a empieza antes o igual
+    if (a.sup > b.inf) return TRUE;                       // solapan
+    if (a.sup == b.inf && (a.supIncluido || b.infIncluido)) return TRUE; // se tocan
+    return FALSE;
+}
+
+// Une dos intervalos que se sabe que se solapan o tocan.
+static intervalo fundirIntervalos(intervalo a, intervalo b) {
+    double inf; boolean infInc;
+    if (a.inf < b.inf)      { inf = a.inf; infInc = a.infIncluido; }
+    else if (a.inf > b.inf) { inf = b.inf; infInc = b.infIncluido; }
+    else                    { inf = a.inf; infInc = a.infIncluido || b.infIncluido; }
+    double sup; boolean supInc;
+    if (a.sup > b.sup)      { sup = a.sup; supInc = a.supIncluido; }
+    else if (a.sup < b.sup) { sup = b.sup; supInc = b.supIncluido; }
+    else                    { sup = a.sup; supInc = a.supIncluido || b.supIncluido; }
+    return crearIntervalo(inf, sup, infInc, supInc);
+}
+
+/**
+ * Calcula la unión de dos intervalos.
+ * @param a Primer intervalo.
+ * @param b Segundo intervalo.
+ * @return Conjunto de intervalos (uno solo si se solapan/tocan, dos si son disjuntos).
+ */
+conjuntoIntervalos unionIntervalos(intervalo a, intervalo b) {
+    if (a.vacio) return conjuntoDesdeIntervalo(b);
+    if (b.vacio) return conjuntoDesdeIntervalo(a);
+    if (intervalosSeUnen(a, b)) {
+        intervalo u = fundirIntervalos(a, b);
+        return conjuntoDesdeIntervalo(u);
+    }
+    intervalo dos[2];
+    if (a.inf <= b.inf) { dos[0] = a; dos[1] = b; } else { dos[0] = b; dos[1] = a; }
+    return crearConjuntoIntervalos(dos, 2);
+}
+
+/**
+ * Muestra un intervalo por consola en notación matemática, p. ej. [2, 5) o (-inf, 3].
+ * @param i Intervalo a mostrar.
+ */
+void mostrarIntervalo(intervalo i) {
+    if (i.vacio) { printf("(vacio)"); return; }
+    printf("%c", i.infIncluido ? '[' : '(');
+    if (isinf(i.inf)) printf("-inf"); else printf("%g", i.inf);
+    printf(", ");
+    if (isinf(i.sup)) printf("+inf"); else printf("%g", i.sup);
+    printf("%c", i.supIncluido ? ']' : ')');
+}
+
+/**
+ * Crea un conjunto de intervalos copiando un array de intervalos.
+ * @param trozos Array de intervalos.
+ * @param numTrozos Número de intervalos.
+ * @return Conjunto de intervalos.
+ */
+conjuntoIntervalos crearConjuntoIntervalos(intervalo *trozos, int numTrozos) {
+    conjuntoIntervalos c;
+    if (!trozos || numTrozos <= 0) { c.trozos = NULL; c.numTrozos = 0; return c; }
+    c.trozos = malloc(numTrozos * sizeof(intervalo));
+    c.numTrozos = 0;
+    for (int i = 0; i < numTrozos; i++)
+        if (!trozos[i].vacio) c.trozos[c.numTrozos++] = trozos[i];
+    return c;
+}
+
+conjuntoIntervalos conjuntoVacio(void) {
+    conjuntoIntervalos c = {NULL, 0};
+    return c;
+}
+
+conjuntoIntervalos conjuntoDesdeIntervalo(intervalo i) {
+    if (i.vacio) return conjuntoVacio();
+    return crearConjuntoIntervalos(&i, 1);
+}
+
+// Ordena los intervalos de un conjunto por extremo inferior (inserción).
+static void ordenarConjunto(conjuntoIntervalos *c) {
+    for (int i = 1; i < c->numTrozos; i++) {
+        intervalo key = c->trozos[i];
+        int j = i - 1;
+        while (j >= 0 && c->trozos[j].inf > key.inf) { c->trozos[j+1] = c->trozos[j]; j--; }
+        c->trozos[j+1] = key;
+    }
+}
+
+/**
+ * Normaliza un conjunto de intervalos: ordena y funde los que se solapan o tocan.
+ * @param c Conjunto de intervalos de entrada (no se modifica).
+ * @return Conjunto normalizado con intervalos disjuntos.
+ */
+conjuntoIntervalos normalizarConjunto(conjuntoIntervalos c) {
+    conjuntoIntervalos r = conjuntoVacio();
+    if (c.numTrozos == 0) return r;
+    conjuntoIntervalos tmp = crearConjuntoIntervalos(c.trozos, c.numTrozos);
+    if (tmp.numTrozos == 0) { free(tmp.trozos); return r; }
+    ordenarConjunto(&tmp);
+    r.trozos = malloc(tmp.numTrozos * sizeof(intervalo));
+    r.trozos[0] = tmp.trozos[0];
+    r.numTrozos = 1;
+    for (int i = 1; i < tmp.numTrozos; i++) {
+        intervalo *ultimo = &r.trozos[r.numTrozos - 1];
+        if (intervalosSeUnen(*ultimo, tmp.trozos[i]))
+            *ultimo = fundirIntervalos(*ultimo, tmp.trozos[i]);
+        else
+            r.trozos[r.numTrozos++] = tmp.trozos[i];
+    }
+    free(tmp.trozos);
+    return r;
+}
+
+/**
+ * Calcula la unión de dos conjuntos de intervalos (resultado normalizado).
+ * @param a Primer conjunto.
+ * @param b Segundo conjunto.
+ * @return Conjunto unión.
+ */
+conjuntoIntervalos unionConjuntos(conjuntoIntervalos a, conjuntoIntervalos b) {
+    int total = a.numTrozos + b.numTrozos;
+    if (total == 0) return conjuntoVacio();
+    intervalo *todos = malloc(total * sizeof(intervalo));
+    int n = 0;
+    for (int i = 0; i < a.numTrozos; i++) todos[n++] = a.trozos[i];
+    for (int i = 0; i < b.numTrozos; i++) todos[n++] = b.trozos[i];
+    conjuntoIntervalos juntos = {todos, n};
+    conjuntoIntervalos res = normalizarConjunto(juntos);
+    free(todos);
+    return res;
+}
+
+/**
+ * Calcula la intersección de dos conjuntos de intervalos (resultado normalizado).
+ * @param a Primer conjunto.
+ * @param b Segundo conjunto.
+ * @return Conjunto intersección.
+ */
+conjuntoIntervalos interseccionConjuntos(conjuntoIntervalos a, conjuntoIntervalos b) {
+    intervalo *res = malloc((a.numTrozos * b.numTrozos + 1) * sizeof(intervalo));
+    int n = 0;
+    for (int i = 0; i < a.numTrozos; i++)
+        for (int j = 0; j < b.numTrozos; j++) {
+            intervalo inter = interseccionIntervalos(a.trozos[i], b.trozos[j]);
+            if (!inter.vacio) res[n++] = inter;
+        }
+    conjuntoIntervalos crudo = {res, n};
+    conjuntoIntervalos norm = normalizarConjunto(crudo);
+    free(res);
+    return norm;
+}
+
+/**
+ * Muestra un conjunto de intervalos por consola, separando los trozos con " U ".
+ * @param c Conjunto a mostrar.
+ */
+void mostrarConjuntoIntervalos(conjuntoIntervalos c) {
+    if (c.numTrozos == 0) { printf("(vacio)"); return; }
+    for (int i = 0; i < c.numTrozos; i++) {
+        if (i > 0) printf(" U ");
+        mostrarIntervalo(c.trozos[i]);
+    }
+}
+
+/**
+ * Libera la memoria de un conjunto de intervalos.
+ * @param c Puntero al conjunto a liberar.
+ */
+void liberarConjuntoIntervalos(conjuntoIntervalos *c) {
+    if (!c) return;
+    free(c->trozos);
+    c->trozos = NULL;
+    c->numTrozos = 0;
+}
+
+
+/*****************************************************************************************************************/
+/*********************************************** POLINOMIOS *****************************************************/
+/*****************************************************************************************************************/
+
+/**
+ * Crea un polinomio de grado dado con todos los coeficientes a cero
+ * @param grado Grado del polinomio.
+ * @return Polinomio creado (liberar con liberarPolinomio).
+ */
+polinomio crearPolinomio(int grado) {
+    polinomio p;
+    if (grado < 0) grado = 0;
+    p.grado = grado;
+    p.coef = calloc(grado + 1, sizeof(double));
+    return p;
+}
+
+/**
+ * Crea un polinomio copiando un array de coeficientes (coef[0] es el término independiente).
+ * @param coef Array de coeficientes (grado+1 elementos).
+ * @param grado Grado del polinomio.
+ * @return Polinomio creado.
+ */
+polinomio crearPolinomioDesde(const double *coef, int grado) {
+    polinomio p = crearPolinomio(grado);
+    for (int i = 0; i <= grado; i++) p.coef[i] = coef[i];
+    return p;
+}
+
+void liberarPolinomio(polinomio *p) {
+    if (!p) return;
+    free(p->coef);
+    p->coef = NULL;
+    p->grado = 0;
+}
+
+polinomio copiarPolinomio(polinomio p) {
+    return crearPolinomioDesde(p.coef, p.grado);
+}
+
+/**
+ * Devuelve el grado real del polinomio ignorando coeficientes de mayor grado nulos.
+ * @param p Polinomio.
+ * @return Grado real (0 si el polinomio es nulo).
+ */
+int gradoRealPolinomio(polinomio p) {
+    int g = p.grado;
+    while (g > 0 && fabs(p.coef[g]) < 1e-12) g--;
+    return g;
+}
+
+/**
+ * Evalúa el polinomio en un punto usando el método de Horner.
+ * @param p Polinomio.
+ * @param x Punto donde evaluar.
+ * @return Valor de p(x).
+ */
+double evaluarPolinomio(polinomio p, double x) {
+    double res = 0.0;
+    for (int i = p.grado; i >= 0; i--) res = res * x + p.coef[i];
+    return res;
+}
+
+/**
+ * Muestra el polinomio por consola en orden de mayor a menor grado.
+ * @param p Polinomio a mostrar.
+ */
+void mostrarPolinomio(polinomio p) {
+    int g = gradoRealPolinomio(p);
+    boolean primero = TRUE;
+    for (int i = g; i >= 0; i--) {
+        double c = p.coef[i];
+        if (fabs(c) < 1e-12) continue;
+        if (primero) {
+            if (c < 0) printf("-");
+            primero = FALSE;
+        } else {
+            printf(c < 0 ? " - " : " + ");
+        }
+        double a = fabs(c);
+        if (i == 0) printf("%g", a);
+        else {
+            if (fabs(a - 1.0) > 1e-12) printf("%g", a);
+            if (i == 1) printf("x");
+            else printf("x^%d", i);
+        }
+    }
+    if (primero) printf("0");
+}
+
+/**
+ * Suma dos polinomios.
+ * @param a Primer polinomio.
+ * @param b Segundo polinomio.
+ * @return Polinomio a + b.
+ */
+polinomio sumarPolinomios(polinomio a, polinomio b) {
+    int g = a.grado > b.grado ? a.grado : b.grado;
+    polinomio r = crearPolinomio(g);
+    for (int i = 0; i <= a.grado; i++) r.coef[i] += a.coef[i];
+    for (int i = 0; i <= b.grado; i++) r.coef[i] += b.coef[i];
+    return r;
+}
+
+/**
+ * Resta dos polinomios.
+ * @param a Primer polinomio (minuendo).
+ * @param b Segundo polinomio (sustraendo).
+ * @return Polinomio a - b.
+ */
+polinomio restarPolinomios(polinomio a, polinomio b) {
+    int g = a.grado > b.grado ? a.grado : b.grado;
+    polinomio r = crearPolinomio(g);
+    for (int i = 0; i <= a.grado; i++) r.coef[i] += a.coef[i];
+    for (int i = 0; i <= b.grado; i++) r.coef[i] -= b.coef[i];
+    return r;
+}
+
+/**
+ * Multiplica dos polinomios.
+ * @param a Primer polinomio.
+ * @param b Segundo polinomio.
+ * @return Polinomio a · b.
+ */
+polinomio multiplicarPolinomios(polinomio a, polinomio b) {
+    polinomio r = crearPolinomio(a.grado + b.grado);
+    for (int i = 0; i <= a.grado; i++)
+        for (int j = 0; j <= b.grado; j++)
+            r.coef[i + j] += a.coef[i] * b.coef[j];
+    return r;
+}
+
+/**
+ * Divide dos polinomios obteniendo cociente y resto (división larga).
+ * @param dividendo Polinomio dividendo.
+ * @param divisor Polinomio divisor (no nulo).
+ * @param cociente Salida: polinomio cociente (debe liberarse).
+ * @param resto Salida: polinomio resto (debe liberarse).
+ * @return EXITO, o FALLO si el divisor es nulo.
+ */
+int dividirPolinomios(polinomio dividendo, polinomio divisor, polinomio *cociente, polinomio *resto) {
+    int gd = gradoRealPolinomio(divisor);
+    if (gd == 0 && fabs(divisor.coef[0]) < 1e-12) return FALLO;
+    int gn = gradoRealPolinomio(dividendo);
+    polinomio r = crearPolinomio(gn);
+    for (int i = 0; i <= gn; i++) r.coef[i] = dividendo.coef[i];
+    int gradoCoc = gn - gd;
+    if (gradoCoc < 0) gradoCoc = 0;
+    polinomio q = crearPolinomio(gradoCoc);
+    for (int i = gn; i >= gd; i--) 
+    {
+        double factor = r.coef[i] / divisor.coef[gd];
+        q.coef[i - gd] = factor;
+        for (int j = 0; j <= gd; j++)
+            r.coef[i - gd + j] -= factor * divisor.coef[j];
+    }
+    polinomio rest = crearPolinomio(gd > 0 ? gd - 1 : 0);
+    for (int i = 0; i < gd && i <= gn; i++) rest.coef[i] = r.coef[i];
+    liberarPolinomio(&r);
+    *cociente = q;
+    *resto = rest;
+    return EXITO;
+}
+
+/**
+ * Aplica la regla de Ruffini dividiendo el polinomio entre (x - raiz) y muestra
+ * la tabla clásica de Ruffini por consola.
+ * @param p Polinomio dividendo.
+ * @param raiz Valor por el que se divide (la raíz candidata).
+ * @param cociente Salida: polinomio cociente (debe liberarse). Puede ser NULL.
+ * @param resto Salida: resto de la división. Puede ser NULL.
+ * @return EXITO.
+ */
+int ruffiniPolinomio(polinomio p, double raiz, polinomio *cociente, double *resto) {
+    int g = gradoRealPolinomio(p);
+    double *b = malloc((g + 1) * sizeof(double));
+    b[0] = p.coef[g];
+    for (int i = 1; i <= g; i++) b[i] = p.coef[g - i] + raiz * b[i - 1];
+    double rest = b[g];
+
+    // Tabla de Ruffini
+    printf("       |");
+    for (int i = g; i >= 0; i--) printf(" %8g", p.coef[i]);
+    printf("\n");
+    printf("%6g |", raiz);
+    printf(" %8s", "");
+    for (int i = 0; i < g; i++) printf(" %8g", raiz * b[i]);
+    printf("\n");
+    printf("       +");
+    for (int i = 0; i <= g; i++) printf("---------");
+    printf("\n");
+    printf("       |");
+    for (int i = 0; i <= g; i++) printf(" %8g", b[i]);
+    printf("   (resto = %g)\n", rest);
+
+    if (cociente) {
+        polinomio q = crearPolinomio(g > 0 ? g - 1 : 0);
+        for (int i = 0; i < g; i++) q.coef[g - 1 - i] = b[i];
+        *cociente = q;
+    }
+    if (resto) *resto = rest;
+    free(b);
+    return fabs(rest) < 1e-9 ? EXITO : FALLO;
+}
+
+// Calcula el resto de dividir p entre (x - raiz) sin imprimir la tabla.
+static double restoRuffiniPoli(polinomio p, double raiz) {
+    int g = gradoRealPolinomio(p);
+    if (g < 0) return 0.0;
+    double b = p.coef[g];
+    for (int i = 1; i <= g; i++) b = p.coef[g - i] + raiz * b;
+    return b;
+}
+
+// Acumula divisores enteros positivos de |valor| en el array dado, devolviendo cuántos hay.
+static int divisoresDe(long valor, long *salida) {
+    valor = labs(valor);
+    int n = 0;
+    if (valor == 0) { salida[n++] = 1; return n; }
+    for (long d = 1; d <= valor; d++)
+        if (valor % d == 0) salida[n++] = d;
+    return n;
+}
+
+/**
+ * Aplica Ruffini de forma repetida buscando raíces racionales y muestra todo el
+ * proceso por consola, factorizando el polinomio tanto como sea posible.
+ * @param p Polinomio a factorizar (no se modifica).
+ */
+void aplicarRuffini(polinomio p) {
+    polinomio actual = copiarPolinomio(p);
+    printf("Polinomio: ");
+    mostrarPolinomio(actual);
+    printf("\n\n");
+
+    long divP[256], divQ[256];
+    boolean algunaRaiz = FALSE;
+    int g = gradoRealPolinomio(actual);
+    while (g > 0) {
+        int nP = divisoresDe((long)llround(actual.coef[0]), divP);
+        int nQ = divisoresDe((long)llround(actual.coef[g]), divQ);
+        double raizEncontrada = 0.0;
+        boolean encontrada = FALSE;
+        for (int i = 0; i < nP && !encontrada; i++) {
+            for (int j = 0; j < nQ && !encontrada; j++) {
+                for (int s = -1; s <= 1 && !encontrada; s += 2) {
+                    double r = s * (double)divP[i] / (double)divQ[j];
+                    if (fabs(restoRuffiniPoli(actual, r)) < 1e-9) {
+                        raizEncontrada = r;
+                        encontrada = TRUE;
+                    }
+                }
+            }
+        }
+        if (!encontrada) break;
+        printf("Raiz encontrada: x = %g\n", raizEncontrada);
+        polinomio coc; double resto;
+        if (ruffiniPolinomio(actual, raizEncontrada, &coc, &resto) != EXITO) break;
+        printf("Cociente: ");
+        mostrarPolinomio(coc);
+        printf("\n\n");
+        liberarPolinomio(&actual);
+        actual = coc;
+        g = gradoRealPolinomio(actual);
+        algunaRaiz = TRUE;
+    }
+    if (!algunaRaiz) printf("No se han encontrado raices racionales.\n");
+    else 
+    {
+        printf("Factor restante (sin mas raices racionales): ");
+        mostrarPolinomio(actual);
+        printf("\n");
+    }
+    liberarPolinomio(&actual);
+}
+
+
+/*****************************************************************************************************************/
+/************************************** FUNCIONES MATEMATICAS f(x) **********************************************/
+/*****************************************************************************************************************/
+
+/**
+ * Crea un nodo constante.
+ * @param v Valor de la constante.
+ * @return Expresión constante.
+ */
+expresion exprConstante(double v) {
+    nodoFuncion *n = malloc(sizeof(nodoFuncion));
+    n->tipo = NODO_CONSTANTE; n->valor = v; n->izq = NULL; n->der = NULL;
+    return n;
+}
+
+/**
+ * Crea un nodo que representa la variable x.
+ * @return Expresión variable.
+ */
+expresion exprVariable(void) {
+    nodoFuncion *n = malloc(sizeof(nodoFuncion));
+    n->tipo = NODO_VARIABLE; n->valor = 0; n->izq = NULL; n->der = NULL;
+    return n;
+}
+
+/**
+ * Crea un nodo de operación binaria.
+ * @param tipo Tipo de operación (SUMA, RESTA, MULT, DIV, POTENCIA, RAIZ, LOG).
+ * @param izq Subexpresión izquierda.
+ * @param der Subexpresión derecha.
+ * @return Expresión binaria.
+ */
+expresion exprBinaria(tipoNodoFuncion tipo, expresion izq, expresion der) {
+    nodoFuncion *n = malloc(sizeof(nodoFuncion));
+    n->tipo = tipo; n->valor = 0; n->izq = izq; n->der = der;
+    return n;
+}
+
+/**
+ * Crea un nodo de operación unaria.
+ * @param tipo Tipo de operación (LN, EXP, SIN, COS, TAN, NEG).
+ * @param arg Subexpresión argumento.
+ * @return Expresión unaria.
+ */
+expresion exprUnaria(tipoNodoFuncion tipo, expresion arg) {
+    nodoFuncion *n = malloc(sizeof(nodoFuncion));
+    n->tipo = tipo; n->valor = 0; n->izq = arg; n->der = NULL;
+    return n;
+}
+
+expresion copiarExpresion(expresion e) {
+    if (!e) return NULL;
+    nodoFuncion *n = malloc(sizeof(nodoFuncion));
+    n->tipo = e->tipo; n->valor = e->valor;
+    n->izq = copiarExpresion(e->izq);
+    n->der = copiarExpresion(e->der);
+    return n;
+}
+
+void liberarExpresion(expresion e) {
+    if (!e) return;
+    liberarExpresion(e->izq);
+    liberarExpresion(e->der);
+    free(e);
+}
+
+/**
+ * Evalúa una expresión en un punto. Devuelve NAN si la función no está definida ahí. Es decir, calcula e(x).
+ * @param e Expresión.
+ * @param x Valor de la variable.
+ * @return Valor de la función o NAN si no está definida.
+ */
+double evaluarExpresion(expresion e, double x) {
+    if (!e) return NAN;
+    double a, b;
+    switch (e->tipo) {
+        case NODO_CONSTANTE: return e->valor;
+        case NODO_VARIABLE:  return x;
+        case NODO_SUMA:      return evaluarExpresion(e->izq, x) + evaluarExpresion(e->der, x);
+        case NODO_RESTA:     return evaluarExpresion(e->izq, x) - evaluarExpresion(e->der, x);
+        case NODO_MULT:      return evaluarExpresion(e->izq, x) * evaluarExpresion(e->der, x);
+        case NODO_DIV:
+            a = evaluarExpresion(e->izq, x); b = evaluarExpresion(e->der, x);
+            if (fabs(b) < 1e-300) return NAN;
+            return a / b;
+        case NODO_POTENCIA:
+            a = evaluarExpresion(e->izq, x); b = evaluarExpresion(e->der, x);
+            if (a < 0 && fabs(b - round(b)) > 1e-9) return NAN;
+            if (a == 0 && b < 0) return NAN;
+            return pow(a, b);
+        case NODO_RAIZ: {
+            a = evaluarExpresion(e->izq, x); b = evaluarExpresion(e->der, x); // a: radicando, b: indice
+            if (fabs(b) < 1e-12) return NAN;
+            if (a < 0) {
+                double rb = round(b);
+                if (fabs(rb - b) < 1e-9 && (((long)rb) % 2 != 0)) return -pow(-a, 1.0 / b);
+                return NAN;
+            }
+            return pow(a, 1.0 / b);
+        }
+        case NODO_LOG:
+            a = evaluarExpresion(e->izq, x); b = evaluarExpresion(e->der, x); // a: argumento, b: base
+            if (a <= 0 || b <= 0 || fabs(b - 1.0) < 1e-12) return NAN;
+            return log(a) / log(b);
+        case NODO_LN:
+            a = evaluarExpresion(e->izq, x);
+            if (a <= 0) return NAN;
+            return log(a);
+        case NODO_EXP:  return exp(evaluarExpresion(e->izq, x));
+        case NODO_SIN:  return sin(evaluarExpresion(e->izq, x));
+        case NODO_COS:  return cos(evaluarExpresion(e->izq, x));
+        case NODO_TAN:
+            a = evaluarExpresion(e->izq, x);
+            if (fabs(cos(a)) < 1e-12) return NAN;
+            return tan(a);
+        case NODO_NEG:  return -evaluarExpresion(e->izq, x);
+    }
+    return NAN;
+}
+
+/**
+ * Muestra una expresión por consola en notación infija.
+ * @param e Expresión a mostrar.
+ */
+void mostrarExpresion(expresion e) {
+    if (!e) return;
+    switch (e->tipo) {
+        case NODO_CONSTANTE: printf("%g", e->valor); break;
+        case NODO_VARIABLE:  printf("x"); break;
+        case NODO_SUMA: printf("("); mostrarExpresion(e->izq); printf(" + "); mostrarExpresion(e->der); printf(")"); break;
+        case NODO_RESTA: printf("("); mostrarExpresion(e->izq); printf(" - "); mostrarExpresion(e->der); printf(")"); break;
+        case NODO_MULT: printf("("); mostrarExpresion(e->izq); printf(" * "); mostrarExpresion(e->der); printf(")"); break;
+        case NODO_DIV: printf("("); mostrarExpresion(e->izq); printf(" / "); mostrarExpresion(e->der); printf(")"); break;
+        case NODO_POTENCIA: printf("("); mostrarExpresion(e->izq); printf(")^("); mostrarExpresion(e->der); printf(")"); break;
+        case NODO_RAIZ: printf("raiz_"); mostrarExpresion(e->der); printf("("); mostrarExpresion(e->izq); printf(")"); break;
+        case NODO_LOG: printf("log_"); mostrarExpresion(e->der); printf("("); mostrarExpresion(e->izq); printf(")"); break;
+        case NODO_LN: printf("ln("); mostrarExpresion(e->izq); printf(")"); break;
+        case NODO_EXP: printf("e^("); mostrarExpresion(e->izq); printf(")"); break;
+        case NODO_SIN: printf("sen("); mostrarExpresion(e->izq); printf(")"); break;
+        case NODO_COS: printf("cos("); mostrarExpresion(e->izq); printf(")"); break;
+        case NODO_TAN: printf("tan("); mostrarExpresion(e->izq); printf(")"); break;
+        case NODO_NEG: printf("(-"); mostrarExpresion(e->izq); printf(")"); break;
+    }
+}
+
+// atajos internos para construir derivadas
+static expresion cte(double v) { return exprConstante(v); }
+static expresion mul(expresion a, expresion b) { return exprBinaria(NODO_MULT, a, b); }
+static expresion sum(expresion a, expresion b) { return exprBinaria(NODO_SUMA, a, b); }
+static expresion res(expresion a, expresion b) { return exprBinaria(NODO_RESTA, a, b); }
+static expresion divi(expresion a, expresion b) { return exprBinaria(NODO_DIV, a, b); }
+static expresion pot(expresion a, expresion b) { return exprBinaria(NODO_POTENCIA, a, b); }
+
+/**
+ * Calcula la derivada simbólica de una expresión respecto de x.
+ * @param e Expresión a derivar.
+ * @return Nueva expresión que representa la derivada (debe liberarse).
+ */
+expresion derivarExpresion(expresion e) {
+    if (!e) return cte(0);
+    expresion u = e->izq, v = e->der;
+    switch (e->tipo) {
+        case NODO_CONSTANTE: return cte(0);
+        case NODO_VARIABLE:  return cte(1);
+        case NODO_SUMA:  return sum(derivarExpresion(u), derivarExpresion(v));
+        case NODO_RESTA: return res(derivarExpresion(u), derivarExpresion(v));
+        case NODO_MULT:  return sum(mul(derivarExpresion(u), copiarExpresion(v)),
+                                    mul(copiarExpresion(u), derivarExpresion(v)));
+        case NODO_DIV:   return divi(res(mul(derivarExpresion(u), copiarExpresion(v)),
+                                         mul(copiarExpresion(u), derivarExpresion(v))),
+                                     pot(copiarExpresion(v), cte(2)));
+        case NODO_POTENCIA:
+            // si el exponente es constante: c * u^(c-1) * u'
+            if (v->tipo == NODO_CONSTANTE)
+                return mul(mul(cte(v->valor), pot(copiarExpresion(u), cte(v->valor - 1))),
+                           derivarExpresion(u));
+            // caso general: u^v * (v'*ln(u) + v*u'/u)
+            return mul(copiarExpresion(e),
+                       sum(mul(derivarExpresion(v), exprUnaria(NODO_LN, copiarExpresion(u))),
+                           divi(mul(copiarExpresion(v), derivarExpresion(u)), copiarExpresion(u))));
+        case NODO_RAIZ:
+            // u^(1/n): (1/n) * u^(1/n - 1) * u'   (n constante)
+            if (v->tipo == NODO_CONSTANTE) {
+                double n = v->valor;
+                return mul(mul(cte(1.0 / n), pot(copiarExpresion(u), cte(1.0 / n - 1.0))),
+                           derivarExpresion(u));
+            }
+            return cte(0);
+        case NODO_LOG: // log_b(u) = ln(u)/ln(b): u' / (u * ln(b))   (b constante)
+            return divi(derivarExpresion(u),
+                        mul(copiarExpresion(u), exprUnaria(NODO_LN, copiarExpresion(v))));
+        case NODO_LN:  return divi(derivarExpresion(u), copiarExpresion(u));
+        case NODO_EXP: return mul(copiarExpresion(e), derivarExpresion(u));
+        case NODO_SIN: return mul(exprUnaria(NODO_COS, copiarExpresion(u)), derivarExpresion(u));
+        case NODO_COS: return mul(exprUnaria(NODO_NEG, exprUnaria(NODO_SIN, copiarExpresion(u))), derivarExpresion(u));
+        case NODO_TAN: return divi(derivarExpresion(u), pot(exprUnaria(NODO_COS, copiarExpresion(u)), cte(2)));
+        case NODO_NEG: return exprUnaria(NODO_NEG, derivarExpresion(u));
+    }
+    return cte(0);
+}
+
+/**
+ * Calcula numéricamente el límite de una expresión cuando x tiende a x0.
+ * @param e Expresión.
+ * @param x0 Valor al que tiende x (puede ser INFINITY o -INFINITY).
+ * @param direccion 0 = límite por ambos lados, -1 = por la izquierda, +1 = por la derecha.
+ * @return Valor del límite, +-INFINITY si diverge, o NAN si no existe.
+ */
+double limiteExpresion(expresion e, double x0, int direccion) {
+    if (isinf(x0)) {
+        double sign = x0 > 0 ? 1.0 : -1.0;
+        double v1 = evaluarExpresion(e, sign * 1e6);
+        double v2 = evaluarExpresion(e, sign * 1e7);
+        if (isnan(v2)) v2 = v1;
+        if (isnan(v2)) return NAN;
+        if (fabs(v2) > 1e10 && fabs(v2) >= fabs(v1)) return v2 > 0 ? INFINITY : -INFINITY;
+        return v2;
+    }
+    if (direccion == 0) {
+        double l = limiteExpresion(e, x0, -1);
+        double r = limiteExpresion(e, x0, 1);
+        if (isnan(l) || isnan(r)) return NAN;
+        if (isinf(l) || isinf(r)) return (l == r) ? l : NAN;
+        if (fabs(l - r) < 1e-4) return (l + r) / 2.0;
+        return NAN;
+    }
+    double d = direccion > 0 ? 1.0 : -1.0;
+    double v1 = evaluarExpresion(e, x0 + d * 1e-4);
+    double v2 = evaluarExpresion(e, x0 + d * 1e-6);
+    if (isnan(v2)) v2 = v1;
+    if (isnan(v2)) return NAN;
+    if (fabs(v2) > 1e10 && fabs(v2) >= fabs(v1)) return v2 > 0 ? INFINITY : -INFINITY;
+    return v2;
+}
+
+// Indica si la expresión está definida (valor finito) en x.
+static boolean definidaEn(expresion e, double x) {
+    double v = evaluarExpresion(e, x);
+    return (isfinite(v)) ? TRUE : FALSE;
+}
+
+// Afina por bisección el punto frontera entre xDef (definido) y xUndef (no definido).
+static double afinarFrontera(expresion e, double xDef, double xUndef) {
+    for (int i = 0; i < 60; i++) {
+        double m = (xDef + xUndef) / 2.0;
+        if (definidaEn(e, m)) xDef = m; else xUndef = m;
+    }
+    return (xDef + xUndef) / 2.0;
+}
+
+// Recolecta en 'lista' los denominadores (parte derecha de cada división) de la expresión.
+static void recolectarDenominadores(expresion e, expresion *lista, int *n) {
+    if (!e) return;
+    if (e->tipo == NODO_DIV) lista[(*n)++] = e->der;
+    recolectarDenominadores(e->izq, lista, n);
+    recolectarDenominadores(e->der, lista, n);
+}
+
+// Afina por bisección una raíz de g entre a y b (donde cambia de signo).
+static double bisectarRaiz(expresion g, double a, double b) {
+    double fa = evaluarExpresion(g, a);
+    for (int i = 0; i < 80; i++) {
+        double m = (a + b) / 2.0;
+        double fm = evaluarExpresion(g, m);
+        if (!isfinite(fm)) return m;
+        if (fa * fm <= 0) b = m; else { a = m; fa = fm; }
+    }
+    return (a + b) / 2.0;
+}
+
+// Redondea un valor frontera a un número "bonito" cercano (entero o medio) para
+// mejorar tanto la presentación como la decisión de inclusión del extremo.
+static double redondearFrontera(double v) {
+    double r1 = round(v);
+    if (fabs(v - r1) < 1e-4) return r1;
+    double r2 = round(v * 2.0) / 2.0;
+    if (fabs(v - r2) < 1e-4) return r2;
+    return round(v * 1e6) / 1e6;
+}
+
+// Busca las raíces de g en [-R, R] por cambios de signo y devuelve cuántas encuentra.
+static int raicesDe(expresion g, double R, double h, double *raices) {
+    int n = 0;
+    double prevX = -R;
+    double prevF = evaluarExpresion(g, -R);
+    for (double x = -R + h; x <= R + h / 2; x += h) {
+        double f = evaluarExpresion(g, x);
+        if (isfinite(f) && isfinite(prevF) && prevF * f <= 0 && !(prevF == 0 && f == 0)) {
+            double r = bisectarRaiz(g, prevX, x);
+            boolean repetida = FALSE;
+            for (int i = 0; i < n; i++) if (fabs(raices[i] - r) < 1e-6) repetida = TRUE;
+            if (!repetida) raices[n++] = r;
+        }
+        prevX = x; prevF = f;
+    }
+    return n;
+}
+
+/**
+ * Calcula numéricamente el dominio de una expresión muestreando el eje real y
+ * construyendo los intervalos donde la función está definida.
+ * @param e Expresión.
+ * @return Conjunto de intervalos que forman el dominio.
+ */
+conjuntoIntervalos dominioExpresion(expresion e) {
+    const double R = 1000.0;
+    const double paso = 0.005;
+    int capacidad = 64;
+    intervalo *trozos = malloc(capacidad * sizeof(intervalo));
+    int n = 0;
+
+    boolean enIntervalo = FALSE;
+    double inicio = 0; boolean inicioInc = FALSE;
+    double prevX = -R;
+    boolean prevDef = definidaEn(e, -R);
+    if (prevDef) { enIntervalo = TRUE; inicio = -INFINITY; inicioInc = FALSE; }
+
+    for (double x = -R + paso; x <= R + paso/2; x += paso) {
+        boolean def = definidaEn(e, x);
+        if (def && !prevDef) {
+            double frontera = redondearFrontera(afinarFrontera(e, x, prevX));
+            inicio = frontera;
+            inicioInc = definidaEn(e, frontera);
+            enIntervalo = TRUE;
+        } else if (!def && prevDef) {
+            double frontera = redondearFrontera(afinarFrontera(e, prevX, x));
+            boolean finInc = definidaEn(e, frontera);
+            if (n >= capacidad) { capacidad *= 2; trozos = realloc(trozos, capacidad * sizeof(intervalo)); }
+            trozos[n++] = crearIntervalo(inicio, frontera, inicioInc, finInc);
+            enIntervalo = FALSE;
+        }
+        prevDef = def; prevX = x;
+    }
+    if (enIntervalo) {
+        if (n >= capacidad) { capacidad *= 2; trozos = realloc(trozos, capacidad * sizeof(intervalo)); }
+        trozos[n++] = crearIntervalo(inicio, INFINITY, inicioInc, FALSE);
+    }
+    conjuntoIntervalos crudo = {trozos, n};
+    conjuntoIntervalos dom = normalizarConjunto(crudo);
+    free(trozos);
+
+    // Filtrado explícito de denominadores: se quitan del dominio los puntos donde
+    // algún denominador se anula (polos que el muestreo por valores no detecta).
+    int numDen = 0;
+    // cota superior del número de divisiones = nodos del árbol; usamos un tope amplio
+    expresion *dens = malloc(4096 * sizeof(expresion));
+    recolectarDenominadores(e, dens, &numDen);
+    double raices[4096];
+    for (int d = 0; d < numDen; d++) {
+        int nr = raicesDe(dens[d], R, paso, raices);
+        for (int i = 0; i < nr; i++) {
+            double r = redondearFrontera(raices[i]);
+            intervalo dosLados[2];
+            dosLados[0] = crearIntervalo(-INFINITY, r, FALSE, FALSE);
+            dosLados[1] = crearIntervalo(r, INFINITY, FALSE, FALSE);
+            conjuntoIntervalos sinPunto = crearConjuntoIntervalos(dosLados, 2);
+            conjuntoIntervalos nuevo = interseccionConjuntos(dom, sinPunto);
+            liberarConjuntoIntervalos(&sinPunto);
+            liberarConjuntoIntervalos(&dom);
+            dom = nuevo;
+        }
+    }
+    free(dens);
+    return dom;
+}
+
+/**
+ * Calcula las asíntotas (verticales, horizontales y oblicuas) de una expresión.
+ * @param e Expresión.
+ * @return Estructura asintotas con la información encontrada (liberar con liberarAsintotas).
+ */
+asintotas calcularAsintotas(expresion e) {
+    asintotas as;
+    as.verticales = NULL; as.numVerticales = 0;
+    as.tieneHorizontalPos = FALSE; as.horizontalPos = 0;
+    as.tieneHorizontalNeg = FALSE; as.horizontalNeg = 0;
+    as.tieneOblicuaPos = FALSE; as.oblicuaPosM = 0; as.oblicuaPosB = 0;
+    as.tieneOblicuaNeg = FALSE; as.oblicuaNegM = 0; as.oblicuaNegB = 0;
+
+    // Asíntotas verticales: fronteras finitas del dominio con límite infinito.
+    conjuntoIntervalos dom = dominioExpresion(e);
+    double *cand = malloc((2 * dom.numTrozos + 1) * sizeof(double));
+    int nc = 0;
+    for (int i = 0; i < dom.numTrozos; i++) {
+        if (!isinf(dom.trozos[i].inf)) cand[nc++] = dom.trozos[i].inf;
+        if (!isinf(dom.trozos[i].sup)) cand[nc++] = dom.trozos[i].sup;
+    }
+    as.verticales = malloc((nc + 1) * sizeof(double));
+    for (int i = 0; i < nc; i++) {
+        boolean repetida = FALSE;
+        for (int j = 0; j < as.numVerticales; j++)
+            if (fabs(as.verticales[j] - cand[i]) < 1e-6) repetida = TRUE;
+        if (repetida) continue;
+        double li = limiteExpresion(e, cand[i], -1);
+        double ld = limiteExpresion(e, cand[i], 1);
+        if (isinf(li) || isinf(ld)) as.verticales[as.numVerticales++] = cand[i];
+    }
+    free(cand);
+    liberarConjuntoIntervalos(&dom);
+
+    // Asíntotas horizontales.
+    double lpos = limiteExpresion(e, INFINITY, 0);
+    double lneg = limiteExpresion(e, -INFINITY, 0);
+    if (isfinite(lpos)) { as.tieneHorizontalPos = TRUE; as.horizontalPos = lpos; }
+    if (isfinite(lneg)) { as.tieneHorizontalNeg = TRUE; as.horizontalNeg = lneg; }
+
+    // Asíntotas oblicuas (sólo si no hay horizontal en ese lado).
+    if (!as.tieneHorizontalPos) {
+        double X = 1e6;
+        double m = evaluarExpresion(e, X) / X;
+        double b = evaluarExpresion(e, X) - m * X;
+        if (isfinite(m) && fabs(m) > 1e-9 && isfinite(b)) {
+            as.tieneOblicuaPos = TRUE; as.oblicuaPosM = m; as.oblicuaPosB = b;
+        }
+    }
+    if (!as.tieneHorizontalNeg) {
+        double X = -1e6;
+        double m = evaluarExpresion(e, X) / X;
+        double b = evaluarExpresion(e, X) - m * X;
+        if (isfinite(m) && fabs(m) > 1e-9 && isfinite(b)) {
+            as.tieneOblicuaNeg = TRUE; as.oblicuaNegM = m; as.oblicuaNegB = b;
+        }
+    }
+    return as;
+}
+
+/**
+ * Muestra por consola las asíntotas calculadas.
+ * @param a Estructura de asíntotas.
+ */
+void mostrarAsintotas(asintotas a) {
+    if (a.numVerticales == 0) printf("Asintotas verticales: ninguna\n");
+    else {
+        printf("Asintotas verticales: ");
+        for (int i = 0; i < a.numVerticales; i++) printf("x = %g%s", a.verticales[i], i < a.numVerticales - 1 ? ", " : "\n");
+    }
+    if (a.tieneHorizontalPos) printf("Asintota horizontal (x->+inf): y = %g\n", a.horizontalPos);
+    else if (a.tieneOblicuaPos) printf("Asintota oblicua (x->+inf): y = %g x + %g\n", a.oblicuaPosM, a.oblicuaPosB);
+    else printf("Asintota en x->+inf: ninguna\n");
+    if (a.tieneHorizontalNeg) printf("Asintota horizontal (x->-inf): y = %g\n", a.horizontalNeg);
+    else if (a.tieneOblicuaNeg) printf("Asintota oblicua (x->-inf): y = %g x + %g\n", a.oblicuaNegM, a.oblicuaNegB);
+    else printf("Asintota en x->-inf: ninguna\n");
+}
+
+void liberarAsintotas(asintotas *a) {
+    if (!a) return;
+    free(a->verticales);
+    a->verticales = NULL;
+    a->numVerticales = 0;
+}
+
+/**
+ * Crea una función definida a trozos copiando el array de trozos.
+ * @param trozos Array de trozos (expresión + intervalo de validez).
+ * @param numTrozos Número de trozos.
+ * @return Función matemática.
+ */
+funcionMatematica crearFuncion(trozoFuncion *trozos, int numTrozos) {
+    funcionMatematica f;
+    f.numTrozos = numTrozos;
+    f.trozos = malloc(numTrozos * sizeof(trozoFuncion));
+    for (int i = 0; i < numTrozos; i++) {
+        f.trozos[i].expr = copiarExpresion(trozos[i].expr);
+        f.trozos[i].dominioTrozo = trozos[i].dominioTrozo;
+    }
+    return f;
+}
+
+/**
+ * Evalúa una función definida a trozos en un punto.
+ * @param f Función.
+ * @param x Valor de la variable.
+ * @return Valor de la función o NAN si x no cae en ningún trozo o no está definida.
+ */
+double evaluarFuncion(funcionMatematica f, double x) {
+    for (int i = 0; i < f.numTrozos; i++)
+        if (perteneceIntervalo(f.trozos[i].dominioTrozo, x))
+            return evaluarExpresion(f.trozos[i].expr, x);
+    return NAN;
+}
+
+/**
+ * Calcula el dominio de una función a trozos: unión de (dominio de cada expresión
+ * intersecado con el intervalo de validez del trozo).
+ * @param f Función.
+ * @return Conjunto de intervalos del dominio.
+ */
+conjuntoIntervalos dominioFuncion(funcionMatematica f) {
+    conjuntoIntervalos total = conjuntoVacio();
+    for (int i = 0; i < f.numTrozos; i++) {
+        conjuntoIntervalos domExpr = dominioExpresion(f.trozos[i].expr);
+        conjuntoIntervalos trozoConj = conjuntoDesdeIntervalo(f.trozos[i].dominioTrozo);
+        conjuntoIntervalos valido = interseccionConjuntos(domExpr, trozoConj);
+        conjuntoIntervalos nuevo = unionConjuntos(total, valido);
+        liberarConjuntoIntervalos(&domExpr);
+        liberarConjuntoIntervalos(&trozoConj);
+        liberarConjuntoIntervalos(&valido);
+        liberarConjuntoIntervalos(&total);
+        total = nuevo;
+    }
+    return total;
+}
+
+/**
+ * Muestra una función a trozos por consola.
+ * @param f Función.
+ */
+void mostrarFuncion(funcionMatematica f) {
+    for (int i = 0; i < f.numTrozos; i++) {
+        printf("  f(x) = ");
+        mostrarExpresion(f.trozos[i].expr);
+        printf("   si x en ");
+        mostrarIntervalo(f.trozos[i].dominioTrozo);
+        printf("\n");
+    }
+}
+
+void liberarFuncion(funcionMatematica *f) {
+    if (!f) return;
+    for (int i = 0; i < f->numTrozos; i++) liberarExpresion(f->trozos[i].expr);
+    free(f->trozos);
+    f->trozos = NULL;
+    f->numTrozos = 0;
+}
+
+
+/*****************************************************************************************************************/
+/**************************************** CALCULADORA DE MANOS DE CARTAS ****************************************/
+/*****************************************************************************************************************/
+
+/**
+ * Genera una baraja configurable: numPalos x cartasPorPalo cartas normales, más
+ * numJokers comodines (palo 'joker') y numWonders comodines superiores (palo 'wonder').
+ * @param b Configuración de la baraja.
+ * @param numCartasTotal Salida: número total de cartas generadas.
+ * @return Array dinámico de cartas (liberar con free), o NULL si la configuración no es válida.
+ */
+carta* generarBarajaConfig(barajaConfig b, int *numCartasTotal) {
+    if (b.numPalos < 0 || b.cartasPorPalo < 0 || b.numJokers < 0 || b.numWonders < 0) return NULL;
+    int total = b.numPalos * b.cartasPorPalo + b.numJokers + b.numWonders;
+    if (total <= 0) return NULL;
+    carta *mazo = malloc(total * sizeof(carta));
+    if (!mazo) return NULL;
+    int idx = 0;
+    for (int p = 0; p < b.numPalos; p++)
+        for (int v = 1; v <= b.cartasPorPalo; v++) { mazo[idx].valor = v; mazo[idx].palo = (palo)p; idx++; }
+    for (int i = 0; i < b.numJokers; i++)  { mazo[idx].valor = 0; mazo[idx].palo = joker;  idx++; }
+    for (int i = 0; i < b.numWonders; i++) { mazo[idx].valor = 0; mazo[idx].palo = wonder; idx++; }
+    if (numCartasTotal) *numCartasTotal = total;
+    return mazo;
+}
+
+// Siembra el generador de aleatorios una sola vez.
+static void sembrarUnaVez(void) {
+    static int sembrado = 0;
+    if (!sembrado) { srand((unsigned)time(NULL)); sembrado = 1; }
+}
+
+// Cuenta los wonders en una mano (regla del juego: nunca más de uno por mano).
+static int contarWondersEnMano(carta *m, int n) {
+    int c = 0;
+    for (int i = 0; i < n; i++) if (m[i].palo == wonder) c++;
+    return c;
+}
+
+// Devuelve TRUE si la mano respeta la regla de un máximo de un wonder.
+static boolean manoValidaWonder(carta *m, int n) {
+    return contarWondersEnMano(m, n) <= 1 ? TRUE : FALSE;
+}
+
+// Número de manos legales de tamaño k con la regla de max. 1 wonder en la baraja b.
+static double manosLegalesTotales(barajaConfig b, int cartasMano) {
+    int total = b.numPalos * b.cartasPorPalo + b.numJokers + b.numWonders;
+    int sinWonder = total - b.numWonders;
+    if (cartasMano <= 0 || cartasMano > total) return 0.0;
+    double res = combinacionesD(sinWonder, cartasMano);
+    if (b.numWonders >= 1 && cartasMano >= 1)
+        res += b.numWonders * combinacionesD(sinWonder, cartasMano - 1);
+    return res;
+}
+
+// Cuenta el máximo número de parejas en una mano (los jokers son comodines, los wonders nunca emparejan).
+static int contarParejasMano(carta *m, int n, int maxValor) {
+    int *cnt = calloc(maxValor + 1, sizeof(int));
+    int jokers = 0;
+    for (int i = 0; i < n; i++) {
+        if (m[i].palo == wonder) continue;
+        if (m[i].palo == joker) { jokers++; continue; }
+        if (m[i].valor >= 1 && m[i].valor <= maxValor) cnt[m[i].valor]++;
+    }
+    int pares = 0, sueltas = 0;
+    for (int v = 1; v <= maxValor; v++) { pares += cnt[v] / 2; sueltas += cnt[v] % 2; }
+    int conSueltas = jokers < sueltas ? jokers : sueltas;
+    pares += conSueltas; jokers -= conSueltas;
+    pares += jokers / 2;
+    free(cnt);
+    return pares;
+}
+
+// Cuenta el máximo número de tríos en una mano (los jokers son comodines, los wonders nunca emparejan).
+static int contarTriosMano(carta *m, int n, int maxValor) {
+    int *cnt = calloc(maxValor + 1, sizeof(int));
+    int jokers = 0;
+    for (int i = 0; i < n; i++) {
+        if (m[i].palo == wonder) continue;
+        if (m[i].palo == joker) { jokers++; continue; }
+        if (m[i].valor >= 1 && m[i].valor <= maxValor) cnt[m[i].valor]++;
+    }
+    int trios = 0, rem2 = 0, rem1 = 0;
+    for (int v = 1; v <= maxValor; v++) {
+        trios += cnt[v] / 3;
+        int r = cnt[v] % 3;
+        if (r == 2) rem2++; else if (r == 1) rem1++;
+    }
+    int uso = jokers < rem2 ? jokers : rem2;     // un joker convierte un grupo de 2 en trío
+    trios += uso; jokers -= uso;
+    uso = (jokers / 2) < rem1 ? (jokers / 2) : rem1; // dos jokers convierten un suelto en trío
+    trios += uso; jokers -= uso * 2;
+    trios += jokers / 3;                           // tres jokers forman un trío
+    free(cnt);
+    return trios;
+}
+
+// Cuenta el máximo número de cuartetos en una mano (jokers comodines, wonders no emparejan).
+static int contarCuartetosMano(carta *m, int n, int maxValor) {
+    int *cnt = calloc(maxValor + 1, sizeof(int));
+    int jokers = 0;
+    for (int i = 0; i < n; i++) {
+        if (m[i].palo == wonder) continue;
+        if (m[i].palo == joker) { jokers++; continue; }
+        if (m[i].valor >= 1 && m[i].valor <= maxValor) cnt[m[i].valor]++;
+    }
+    int cuartetos = 0, rem3 = 0, rem2 = 0, rem1 = 0;
+    for (int v = 1; v <= maxValor; v++) {
+        cuartetos += cnt[v] / 4;
+        int r = cnt[v] % 4;
+        if (r == 3) rem3++; else if (r == 2) rem2++; else if (r == 1) rem1++;
+    }
+    int uso = jokers < rem3 ? jokers : rem3;
+    cuartetos += uso; jokers -= uso;
+    uso = (jokers / 2) < rem2 ? (jokers / 2) : rem2;
+    cuartetos += uso; jokers -= uso * 2;
+    uso = (jokers / 3) < rem1 ? (jokers / 3) : rem1;
+    cuartetos += uso; jokers -= uso * 3;
+    cuartetos += jokers / 4;
+    free(cnt);
+    return cuartetos;
+}
+
+// Cuenta las cartas estrictamente superiores a 'umbral' (los wonders cuentan siempre, los jokers no).
+static int contarSuperioresMano(carta *m, int n, int umbral) {
+    int c = 0;
+    for (int i = 0; i < n; i++) {
+        if (m[i].palo == wonder) c++;
+        else if (m[i].palo != joker && m[i].valor > umbral) c++;
+    }
+    return c;
+}
+
+/**
+ * Comprueba si una mano cumple todos los requisitos (usa contarParejas/Trios/Cuartetos/Superiores).
+ * @param mano Array de cartas de la mano.
+ * @param numCartas Tamaño de la mano.
+ * @param b Configuración de la baraja.
+ * @param reqs Array de requisitos.
+ * @param numReqs Número de requisitos.
+ * @return TRUE si la mano es legal y cumple todos los requisitos.
+ */
+boolean manoCumpleRequisitos(carta *mano, int numCartas, barajaConfig b, const requisitoMano *reqs, int numReqs) {
+    if (!mano || !reqs || numReqs <= 0 || !manoValidaWonder(mano, numCartas)) return FALSE;
+    int maxV = b.cartasPorPalo;
+    for (int i = 0; i < numReqs; i++) {
+        switch (reqs[i].tipo) {
+            case REQ_CARTAS_DE_VALOR: {
+                int c = 0;
+                for (int j = 0; j < numCartas; j++)
+                    if (mano[j].palo != joker && mano[j].palo != wonder && mano[j].valor == reqs[i].valor) c++;
+                if (c < reqs[i].cantidad) return FALSE;
+                break;
+            }
+            case REQ_JOKERS: {
+                int c = 0;
+                for (int j = 0; j < numCartas; j++) if (mano[j].palo == joker) c++;
+                if (c < reqs[i].cantidad) return FALSE;
+                break;
+            }
+            case REQ_WONDERS:
+                if (contarWondersEnMano(mano, numCartas) < reqs[i].cantidad) return FALSE;
+                break;
+            case REQ_PAREJAS_MIN:
+                if (contarParejasMano(mano, numCartas, maxV) < reqs[i].cantidad) return FALSE;
+                break;
+            case REQ_TRIOS_MIN:
+                if (contarTriosMano(mano, numCartas, maxV) < reqs[i].cantidad) return FALSE;
+                break;
+            case REQ_CUARTETOS_MIN:
+                if (contarCuartetosMano(mano, numCartas, maxV) < reqs[i].cantidad) return FALSE;
+                break;
+            case REQ_SUPERIORES_MIN:
+                if (contarSuperioresMano(mano, numCartas, reqs[i].valor) < reqs[i].cantidad) return FALSE;
+                break;
+        }
+    }
+    return TRUE;
+}
+
+// Extrae una mano aleatoria de 'cartasMano' cartas mezclando parcialmente el mazo (Fisher-Yates).
+static void repartirManoAleatoria(carta *mazo, int total, int cartasMano) {
+    for (int k = 0; k < cartasMano && k < total; k++) {
+        int j = k + rand() % (total - k);
+        carta tmp = mazo[k]; mazo[k] = mazo[j]; mazo[j] = tmp;
+    }
+}
+
+#define MAX_MANO_DP 24
+#define MAX_VAL_DP 16
+
+static int completarParejasConteo(int singles, int jokers) {
+    int j = jokers, u = j < singles ? j : singles;
+    return u + (j - u) / 2;
+}
+
+static int completarTriosConteo(int rem2, int rem1, int jokers) {
+    int j = jokers, trios = 0, u;
+    u = j < rem2 ? j : rem2; trios += u; j -= u;
+    u = (j / 2) < rem1 ? (j / 2) : rem1; trios += u; j -= u * 2;
+    return trios + j / 3;
+}
+
+static int completarCuartetosConteo(int rem3, int rem2, int rem1, int jokers) {
+    int j = jokers, c = 0, u;
+    u = j < rem3 ? j : rem3; c += u; j -= u;
+    u = (j / 2) < rem2 ? (j / 2) : rem2; c += u; j -= u * 2;
+    u = (j / 3) < rem1 ? (j / 3) : rem1; c += u; j -= u * 3;
+    return c + j / 4;
+}
+
+/**
+ * Probabilidad exacta (combinatoria) de al menos 'objetivo' grupos de tamaño 'tamGrupo'
+ * (2=parejas, 3=tríos, 4=cuartetos) en una mano legal (max. 1 wonder).
+ */
+static double probGruposEnManoExacta(barajaConfig b, int cartasMano, int objetivo, int tamGrupo) {
+    int V = b.cartasPorPalo, P = b.numPalos;
+    if (V <= 0 || V >= MAX_VAL_DP || cartasMano <= 0 || cartasMano > MAX_MANO_DP || objetivo <= 0)
+        return 0.0;
+    double denom = manosLegalesTotales(b, cartasMano);
+    if (denom <= 0.0) return 0.0;
+    double favorable = 0.0;
+
+    for (int w = 0; w <= 1 && w <= b.numWonders && w <= cartasMano; w++) {
+        double pw = combinacionesD(b.numWonders, w);
+        for (int j = 0; j <= b.numJokers && j <= cartasMano - w; j++) {
+            int n = cartasMano - w - j;
+            double pj = pw * combinacionesD(b.numJokers, j);
+
+            if (tamGrupo == 2) {
+                static double dp[MAX_MANO_DP + 1][MAX_VAL_DP + 1][MAX_MANO_DP / 2 + 1];
+                static double ndp[MAX_MANO_DP + 1][MAX_VAL_DP + 1][MAX_MANO_DP / 2 + 1];
+                for (int c = 0; c <= n; c++)
+                    for (int s = 0; s <= V; s++)
+                        for (int p = 0; p <= n / 2; p++) dp[c][s][p] = 0.0;
+                dp[0][0][0] = 1.0;
+                for (int v = 1; v <= V; v++) {
+                    for (int c = 0; c <= n; c++)
+                        for (int s = 0; s <= V; s++)
+                            for (int p = 0; p <= n / 2; p++) ndp[c][s][p] = 0.0;
+                    for (int c = 0; c <= n; c++)
+                        for (int s = 0; s <= V; s++)
+                            for (int p = 0; p <= n / 2; p++) {
+                                if (dp[c][s][p] == 0.0) continue;
+                                for (int nv = 0; nv <= P && c + nv <= n; nv++) {
+                                    ndp[c + nv][s + (nv % 2)][p + nv / 2] +=
+                                        dp[c][s][p] * combinacionesD(P, nv);
+                                }
+                            }
+                    for (int c = 0; c <= n; c++)
+                        for (int s = 0; s <= V; s++)
+                            for (int p = 0; p <= n / 2; p++) dp[c][s][p] = ndp[c][s][p];
+                }
+                for (int s = 0; s <= V; s++)
+                    for (int p = 0; p <= n / 2; p++)
+                        if (p + completarParejasConteo(s, j) >= objetivo)
+                            favorable += dp[n][s][p] * pj;
+            } else if (tamGrupo == 3) {
+                static double dp[MAX_MANO_DP + 1][MAX_VAL_DP + 1][MAX_VAL_DP + 1][MAX_MANO_DP / 3 + 1];
+                static double ndp[MAX_MANO_DP + 1][MAX_VAL_DP + 1][MAX_VAL_DP + 1][MAX_MANO_DP / 3 + 1];
+                for (int c = 0; c <= n; c++)
+                    for (int r2 = 0; r2 <= V; r2++)
+                        for (int r1 = 0; r1 <= V; r1++)
+                            for (int t = 0; t <= n / 3; t++) dp[c][r2][r1][t] = 0.0;
+                dp[0][0][0][0] = 1.0;
+                for (int v = 1; v <= V; v++) {
+                    for (int c = 0; c <= n; c++)
+                        for (int r2 = 0; r2 <= V; r2++)
+                            for (int r1 = 0; r1 <= V; r1++)
+                                for (int t = 0; t <= n / 3; t++) ndp[c][r2][r1][t] = 0.0;
+                    for (int c = 0; c <= n; c++)
+                        for (int r2 = 0; r2 <= V; r2++)
+                            for (int r1 = 0; r1 <= V; r1++)
+                                for (int t = 0; t <= n / 3; t++) {
+                                    if (dp[c][r2][r1][t] == 0.0) continue;
+                                    for (int nv = 0; nv <= P && c + nv <= n; nv++) {
+                                        int mod = nv % 3, nr2 = r2, nr1 = r1;
+                                        if (mod == 2) nr2++; else if (mod == 1) nr1++;
+                                        ndp[c + nv][nr2][nr1][t + nv / 3] +=
+                                            dp[c][r2][r1][t] * combinacionesD(P, nv);
+                                    }
+                                }
+                    for (int c = 0; c <= n; c++)
+                        for (int r2 = 0; r2 <= V; r2++)
+                            for (int r1 = 0; r1 <= V; r1++)
+                                for (int t = 0; t <= n / 3; t++) dp[c][r2][r1][t] = ndp[c][r2][r1][t];
+                }
+                for (int r2 = 0; r2 <= V; r2++)
+                    for (int r1 = 0; r1 <= V; r1++)
+                        for (int t = 0; t <= n / 3; t++)
+                            if (t + completarTriosConteo(r2, r1, j) >= objetivo)
+                                favorable += dp[n][r2][r1][t] * pj;
+            } else if (tamGrupo == 4) {
+                static double dp[MAX_MANO_DP + 1][MAX_VAL_DP + 1][MAX_VAL_DP + 1][MAX_VAL_DP + 1][MAX_MANO_DP / 4 + 1];
+                static double ndp[MAX_MANO_DP + 1][MAX_VAL_DP + 1][MAX_VAL_DP + 1][MAX_VAL_DP + 1][MAX_MANO_DP / 4 + 1];
+                for (int c = 0; c <= n; c++)
+                    for (int r3 = 0; r3 <= V; r3++)
+                        for (int r2 = 0; r2 <= V; r2++)
+                            for (int r1 = 0; r1 <= V; r1++)
+                                for (int q = 0; q <= n / 4; q++) dp[c][r3][r2][r1][q] = 0.0;
+                dp[0][0][0][0][0] = 1.0;
+                for (int v = 1; v <= V; v++) {
+                    for (int c = 0; c <= n; c++)
+                        for (int r3 = 0; r3 <= V; r3++)
+                            for (int r2 = 0; r2 <= V; r2++)
+                                for (int r1 = 0; r1 <= V; r1++)
+                                    for (int q = 0; q <= n / 4; q++) ndp[c][r3][r2][r1][q] = 0.0;
+                    for (int c = 0; c <= n; c++)
+                        for (int r3 = 0; r3 <= V; r3++)
+                            for (int r2 = 0; r2 <= V; r2++)
+                                for (int r1 = 0; r1 <= V; r1++)
+                                    for (int q = 0; q <= n / 4; q++) {
+                                        if (dp[c][r3][r2][r1][q] == 0.0) continue;
+                                        for (int nv = 0; nv <= P && c + nv <= n; nv++) {
+                                            int mod = nv % 4, nr3 = r3, nr2 = r2, nr1 = r1;
+                                            if (mod == 3) nr3++; else if (mod == 2) nr2++; else if (mod == 1) nr1++;
+                                            ndp[c + nv][nr3][nr2][nr1][q + nv / 4] +=
+                                                dp[c][r3][r2][r1][q] * combinacionesD(P, nv);
+                                        }
+                                    }
+                    for (int c = 0; c <= n; c++)
+                        for (int r3 = 0; r3 <= V; r3++)
+                            for (int r2 = 0; r2 <= V; r2++)
+                                for (int r1 = 0; r1 <= V; r1++)
+                                    for (int q = 0; q <= n / 4; q++) dp[c][r3][r2][r1][q] = ndp[c][r3][r2][r1][q];
+                }
+                for (int r3 = 0; r3 <= V; r3++)
+                    for (int r2 = 0; r2 <= V; r2++)
+                        for (int r1 = 0; r1 <= V; r1++)
+                            for (int q = 0; q <= n / 4; q++)
+                                if (q + completarCuartetosConteo(r3, r2, r1, j) >= objetivo)
+                                    favorable += dp[n][r3][r2][r1][q] * pj;
+            }
+        }
+    }
+    return favorable / denom;
+}
+
+double probParejasEnManoExacta(barajaConfig b, int cartasMano, int parejasObjetivo) {
+    return probGruposEnManoExacta(b, cartasMano, parejasObjetivo, 2);
+}
+
+double probTriosEnManoExacta(barajaConfig b, int cartasMano, int triosObjetivo) {
+    return probGruposEnManoExacta(b, cartasMano, triosObjetivo, 3);
+}
+
+double probCuartetosEnManoExacta(barajaConfig b, int cartasMano, int cuartetosObjetivo) {
+    return probGruposEnManoExacta(b, cartasMano, cuartetosObjetivo, 4);
+}
+
+/**
+ * Probabilidad (Monte Carlo) de una mano que cumple todos los requisitos.
+ * Usa manoCumpleRequisitos, que internamente llama a contarParejas/Trios/Cuartetos/Superiores.
+ * @param iteraciones Número de simulaciones (<=0 usa ITER_MONTECARLO_DEF = 10 millones).
+ */
+double probManoMonteCarlo(barajaConfig b, int cartasMano, const requisitoMano *reqs, int numReqs, long iteraciones) {
+    int total;
+    carta *mazo = generarBarajaConfig(b, &total);
+    if (!mazo || cartasMano <= 0 || cartasMano > total || !reqs || numReqs <= 0) { free(mazo); return 0.0; }
+    if (iteraciones <= 0) iteraciones = ITER_MONTECARLO_DEF;
+    sembrarUnaVez();
+    long favorables = 0, validas = 0;
+    for (long it = 0; it < iteraciones; it++) {
+        repartirManoAleatoria(mazo, total, cartasMano);
+        if (!manoValidaWonder(mazo, cartasMano)) continue;
+        validas++;
+        if (manoCumpleRequisitos(mazo, cartasMano, b, reqs, numReqs)) favorables++;
+    }
+    free(mazo);
+    return validas > 0 ? (double)favorables / validas : 0.0;
+}
+
+double probParejasEnMano(barajaConfig b, int cartasMano, int parejasObjetivo, long iteraciones) {
+    requisitoMano r = {REQ_PAREJAS_MIN, parejasObjetivo, 0};
+    return probManoMonteCarlo(b, cartasMano, &r, 1, iteraciones);
+}
+
+double probTriosEnMano(barajaConfig b, int cartasMano, int triosObjetivo, long iteraciones) {
+    requisitoMano r = {REQ_TRIOS_MIN, triosObjetivo, 0};
+    return probManoMonteCarlo(b, cartasMano, &r, 1, iteraciones);
+}
+
+double probCuartetosEnMano(barajaConfig b, int cartasMano, int cuartetosObjetivo, long iteraciones) {
+    requisitoMano r = {REQ_CUARTETOS_MIN, cuartetosObjetivo, 0};
+    return probManoMonteCarlo(b, cartasMano, &r, 1, iteraciones);
+}
+
+double probCartasSuperioresEnMano(barajaConfig b, int cartasMano, int valorUmbral, int cuantasMin, long iteraciones) {
+    requisitoMano r = {REQ_SUPERIORES_MIN, cuantasMin, valorUmbral};
+    return probManoMonteCarlo(b, cartasMano, &r, 1, iteraciones);
+}
+
+/**
+ * Probabilidad exacta (distribución hipergeométrica) de que una mano de 'cartasMano'
+ * cartas contenga al menos 'cuantasMin' cartas superiores a 'valorUmbral'.
+ * Los wonders cuentan siempre como superiores; los jokers nunca.
+ * @param b Configuración de la baraja.
+ * @param cartasMano Número de cartas de la mano.
+ * @param valorUmbral Valor de referencia.
+ * @param cuantasMin Número mínimo de cartas superiores buscado.
+ * @return Probabilidad exacta entre 0 y 1.
+ */
+double probCartasSuperioresExacta(barajaConfig b, int cartasMano, int valorUmbral, int cuantasMin) {
+    int total = b.numPalos * b.cartasPorPalo + b.numJokers + b.numWonders;
+    if (total <= 0 || cartasMano <= 0 || cartasMano > total || cuantasMin <= 0) return 0.0;
+    int superioresPorPalo = b.cartasPorPalo - valorUmbral;
+    if (superioresPorPalo < 0) superioresPorPalo = 0;
+    int supNorm = b.numPalos * superioresPorPalo;
+    int infNorm = b.numPalos * valorUmbral;
+    int otros = infNorm + b.numJokers; // cartas no-wonder que no son superiores normales
+    double denom = manosLegalesTotales(b, cartasMano);
+    if (denom == 0.0) return 0.0;
+    double favorable = 0.0;
+    // Mano sin wonder: elige s cartas superiores normales y el resto de 'otros'
+    int sMax = cartasMano < supNorm ? cartasMano : supNorm;
+    for (int s = cuantasMin; s <= sMax; s++)
+        favorable += combinacionesD(supNorm, s) * combinacionesD(otros, cartasMano - s);
+    // Mano con exactamente 1 wonder (cuenta como superior): 1 wonder + (s-1) superiores normales
+    if (b.numWonders >= 1 && cartasMano >= 1) {
+        int sMin = cuantasMin > 1 ? cuantasMin : 1;
+        for (int s = sMin; s <= cartasMano; s++) {
+            int normSup = s - 1;
+            if (normSup < 0 || normSup > supNorm || cartasMano - s > otros) continue;
+            favorable += b.numWonders * combinacionesD(supNorm, normSup)
+                       * combinacionesD(otros, cartasMano - s);
+        }
+    }
+    return favorable / denom;
+}
+
+/**
+ * Probabilidad exacta de una mano que cumple todos los requisitos.
+ * - Un solo requisito de parejas/tríos/cuartetos/superiores: delega en la función exacta correspondiente.
+ * - Solo requisitos de composición (valor/jokers/wonders): combinatoria hipergeométrica.
+ * - Mezcla de tipos no resoluble por combinatoria: delega en probManoMonteCarlo.
+ */
+double probManoExacta(barajaConfig b, int cartasMano, const requisitoMano *reqs, int numReqs) {
+    if (!reqs || numReqs <= 0) return 0.0;
+
+    if (numReqs == 1) {
+        switch (reqs[0].tipo) {
+            case REQ_PAREJAS_MIN:
+                return probGruposEnManoExacta(b, cartasMano, reqs[0].cantidad, 2);
+            case REQ_TRIOS_MIN:
+                return probGruposEnManoExacta(b, cartasMano, reqs[0].cantidad, 3);
+            case REQ_CUARTETOS_MIN:
+                return probGruposEnManoExacta(b, cartasMano, reqs[0].cantidad, 4);
+            case REQ_SUPERIORES_MIN:
+                return probCartasSuperioresExacta(b, cartasMano, reqs[0].valor, reqs[0].cantidad);
+            default: break;
+        }
+    }
+
+    boolean soloComposicion = TRUE;
+    for (int i = 0; i < numReqs; i++) {
+        if (reqs[i].tipo != REQ_CARTAS_DE_VALOR && reqs[i].tipo != REQ_JOKERS && reqs[i].tipo != REQ_WONDERS) {
+            soloComposicion = FALSE;
+            break;
+        }
+    }
+    if (!soloComposicion) return probManoMonteCarlo(b, cartasMano, reqs, numReqs, ITER_MONTECARLO_DEF);
+
+    int total = b.numPalos * b.cartasPorPalo + b.numJokers + b.numWonders;
+    if (total <= 0 || cartasMano <= 0 || cartasMano > total) return 0.0;
+
+    int jokersDisp = b.numJokers;
+    int wondersDisp = b.numWonders;
+    int *valorDisp = calloc(b.cartasPorPalo + 1, sizeof(int));
+    for (int v = 1; v <= b.cartasPorPalo; v++) valorDisp[v] = b.numPalos;
+
+    int reqSum = 0, wondersReq = 0;
+    double favorable = 1.0;
+
+    for (int i = 0; i < numReqs; i++) {
+        int k = reqs[i].cantidad;
+        if (k < 0) { free(valorDisp); return 0.0; }
+        reqSum += k;
+        if (reqs[i].tipo == REQ_WONDERS) {
+            wondersReq += k;
+            if (k > wondersDisp) { free(valorDisp); return 0.0; }
+            favorable *= combinacionesD(wondersDisp, k);
+            wondersDisp -= k;
+        } else if (reqs[i].tipo == REQ_JOKERS) {
+            if (k > jokersDisp) { free(valorDisp); return 0.0; }
+            favorable *= combinacionesD(jokersDisp, k);
+            jokersDisp -= k;
+        } else if (reqs[i].tipo == REQ_CARTAS_DE_VALOR) {
+            int v = reqs[i].valor;
+            if (v < 1 || v > b.cartasPorPalo || k > valorDisp[v]) { free(valorDisp); return 0.0; }
+            favorable *= combinacionesD(valorDisp[v], k);
+            valorDisp[v] -= k;
+        } else {
+            free(valorDisp);
+            return probManoMonteCarlo(b, cartasMano, reqs, numReqs, ITER_MONTECARLO_DEF);
+        }
+    }
+    free(valorDisp);
+
+    if (wondersReq > 1 || reqSum > cartasMano) return 0.0;
+
+    int restantes = cartasMano - reqSum;
+    int restantesMazo = total - reqSum;
+    int rellenoSinWonder = restantesMazo - wondersDisp;
+
+    double formasRelleno;
+    if (wondersReq == 1) {
+        if (restantes > rellenoSinWonder) return 0.0;
+        formasRelleno = combinacionesD(rellenoSinWonder, restantes);
+    } else {
+        formasRelleno = combinacionesD(rellenoSinWonder, restantes);
+        if (wondersDisp >= 1 && restantes >= 1)
+            formasRelleno += wondersDisp * combinacionesD(rellenoSinWonder, restantes - 1);
+    }
+
+    favorable *= formasRelleno;
+    double denom = manosLegalesTotales(b, cartasMano);
+    if (denom == 0.0) return 0.0;
+    return favorable / denom;
 }

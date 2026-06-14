@@ -29,6 +29,10 @@
 #include <sys/types.h>
 
 
+#ifndef M_PI
+  #define M_PI 3.14159265358979323846
+#endif
+
 #define EXITO 0
 #define FALLO -1
 #define SUPERFALLO -2
@@ -373,7 +377,9 @@ typedef enum{
 	picas = 0,
 	diamantes = 1,
 	treboles = 2,
-	corazones = 3
+	corazones = 3,
+	joker = 4,    // comodín normal: se empareja con cualquier carta
+	wonder = 5    // comodín superior: va solo y nunca se empareja
 }palo;
 typedef struct{
 	int valor;
@@ -431,6 +437,106 @@ typedef struct{
 	int numCaminoCritico;
 	string nombreProyecto;
 }gantt;
+////////////////////////////////////////////////
+
+
+//////////////////////////////////////////////// intervalos
+// Un intervalo se representa por sus extremos (que pueden ser +-INFINITY para
+// las semirrectas) y dos booleanos que indican si cada extremo está incluido.
+typedef struct{
+	double inf;          // extremo inferior (puede ser -INFINITY)
+	double sup;          // extremo superior (puede ser +INFINITY)
+	boolean infIncluido; // TRUE si el extremo inferior pertenece al intervalo
+	boolean supIncluido; // TRUE si el extremo superior pertenece al intervalo
+	boolean vacio;       // TRUE si el intervalo es el conjunto vacío
+}intervalo;
+// Un conjunto de intervalos representa la unión de varios intervalos disjuntos.
+typedef struct{
+	intervalo *trozos;
+	int numTrozos;
+}conjuntoIntervalos;
+////////////////////////////////////////////////
+
+
+//////////////////////////////////////////////// polinomios
+// coef[i] es el coeficiente que acompaña a x^i, por lo que coef[0] es el
+// término independiente y coef[grado] el coeficiente de mayor grado.
+typedef struct{
+	double *coef;
+	int grado;
+}polinomio;
+////////////////////////////////////////////////
+
+
+//////////////////////////////////////////////// funciones matemáticas f(x)
+typedef enum{
+	NODO_CONSTANTE,  // valor numérico
+	NODO_VARIABLE,   // la x
+	NODO_SUMA,       // izq + der
+	NODO_RESTA,      // izq - der
+	NODO_MULT,       // izq * der
+	NODO_DIV,        // izq / der
+	NODO_POTENCIA,   // izq ^ der
+	NODO_RAIZ,       // raíz de índice 'der' de 'izq'
+	NODO_LOG,        // logaritmo de 'izq' en base 'der'
+	NODO_LN,         // logaritmo natural de 'izq'
+	NODO_EXP,        // e^izq
+	NODO_SIN,        // sen(izq)
+	NODO_COS,        // cos(izq)
+	NODO_TAN,        // tan(izq)
+	NODO_NEG         // -izq
+}tipoNodoFuncion;
+typedef struct nodoFuncion{
+	tipoNodoFuncion tipo;
+	double valor;               // sólo para NODO_CONSTANTE
+	struct nodoFuncion *izq;
+	struct nodoFuncion *der;
+}nodoFuncion;
+typedef nodoFuncion* expresion;
+// Un trozo de una función definida a trozos: una expresión válida en un intervalo.
+typedef struct{
+	expresion expr;
+	intervalo dominioTrozo;
+}trozoFuncion;
+typedef struct{
+	trozoFuncion *trozos;
+	int numTrozos;
+}funcionMatematica;
+// Asíntotas de una función.
+typedef struct{
+	double *verticales;
+	int numVerticales;
+	boolean tieneHorizontalPos; double horizontalPos; // cuando x -> +infinito
+	boolean tieneHorizontalNeg; double horizontalNeg; // cuando x -> -infinito
+	boolean tieneOblicuaPos; double oblicuaPosM, oblicuaPosB; // y = m x + b, x -> +inf
+	boolean tieneOblicuaNeg; double oblicuaNegM, oblicuaNegB; // y = m x + b, x -> -inf
+}asintotas;
+////////////////////////////////////////////////
+
+
+//////////////////////////////////////////////// baraja configurable
+// Describe una baraja genérica para el cálculo de probabilidades de manos.
+typedef struct{
+	int numPalos;      // número de palos distintos
+	int cartasPorPalo; // número de valores (cartas) que tiene cada palo
+	int numJokers;     // comodines que pueden emparejarse con cualquier carta
+	int numWonders;    // comodines superiores que van solos (nunca emparejan; max. 1 por mano)
+}barajaConfig;
+// Tipos de requisito para calcular probabilidades de manos (probManoMonteCarlo / probManoExacta).
+typedef enum {
+	REQ_CARTAS_DE_VALOR,  // al menos 'cantidad' cartas de 'valor' (cualquier palo)
+	REQ_JOKERS,           // al menos 'cantidad' jokers
+	REQ_WONDERS,          // al menos 'cantidad' wonders (max. 1 en la mano)
+	REQ_PAREJAS_MIN,      // al menos 'cantidad' parejas
+	REQ_TRIOS_MIN,        // al menos 'cantidad' tríos
+	REQ_CUARTETOS_MIN,    // al menos 'cantidad' cuartetos
+	REQ_SUPERIORES_MIN    // al menos 'cantidad' cartas con valor > 'valor'
+} tipoRequisitoMano;
+typedef struct {
+	tipoRequisitoMano tipo;
+	int cantidad;
+	int valor;            // REQ_CARTAS_DE_VALOR: valor de carta; REQ_SUPERIORES_MIN: umbral
+} requisitoMano;
 ////////////////////////////////////////////////
 
 
@@ -995,5 +1101,118 @@ void pintarDiagrama(gantt *g);
 
 // estimación de esfuerzo
 void estimarEsfuerzo(void);
+
+
+// estadística: probabilidad de conjuntos
+double probabilidadUnion(double pa, double pb, double pInterseccion);
+double probabilidadInterseccion(double pa, double pb, double pUnion);
+double probabilidadUnionIncompatibles(double pa, double pb);
+double probabilidadInterseccionIndependientes(double pa, double pb);
+double probabilidadInterseccionCondicional(double pCondicionada, double pCondicionante);
+double probabilidadCondicional(double pInterseccion, double pCondicionante);
+boolean sonIndependientes(double pa, double pb, double pInterseccion);
+boolean sonIncompatibles(double pa, double pb, double pUnion);
+
+// estadística: distribución normal
+double densidadNormal(double x, double mu, double sigma);
+double distribucionNormal(double x, double mu, double sigma);
+double distribucionNormalEstandar(double z);
+double probabilidadNormalEntre(double a, double b, double mu, double sigma);
+
+// estadística: distribución binomial
+double probabilidadBinomial(int n, int k, double p);
+double probabilidadBinomialAcumulada(int n, int k, double p);
+double probabilidadBinomialEntre(int n, int k1, int k2, double p);
+
+// estadística: aproximación de la binomial a la normal (con corrección de Yates)
+double binomialAproximadaNormal(int n, int k, double p, boolean correccionYates);
+double binomialAproximadaNormalEntre(int n, int k1, int k2, double p, boolean correccionYates);
+
+// combinatoria auxiliar en coma flotante (evita desbordamientos)
+double combinacionesD(int n, int k);
+
+
+// intervalos: constructores
+intervalo crearIntervalo(double inf, double sup, boolean infIncluido, boolean supIncluido);
+intervalo intervaloCerrado(double a, double b);
+intervalo intervaloAbierto(double a, double b);
+intervalo intervaloSemiabiertoIzq(double a, double b);
+intervalo intervaloSemiabiertoDer(double a, double b);
+intervalo semirrectaInferior(double b, boolean incluido);
+intervalo semirrectaSuperior(double a, boolean incluido);
+intervalo intervaloVacio(void);
+intervalo rectaReal(void);
+// intervalos: operaciones
+boolean perteneceIntervalo(intervalo i, double x);
+boolean intervaloEsVacio(intervalo i);
+intervalo interseccionIntervalos(intervalo a, intervalo b);
+conjuntoIntervalos unionIntervalos(intervalo a, intervalo b);
+void mostrarIntervalo(intervalo i);
+// conjuntos de intervalos
+conjuntoIntervalos crearConjuntoIntervalos(intervalo *trozos, int numTrozos);
+conjuntoIntervalos conjuntoVacio(void);
+conjuntoIntervalos conjuntoDesdeIntervalo(intervalo i);
+conjuntoIntervalos normalizarConjunto(conjuntoIntervalos c);
+conjuntoIntervalos unionConjuntos(conjuntoIntervalos a, conjuntoIntervalos b);
+conjuntoIntervalos interseccionConjuntos(conjuntoIntervalos a, conjuntoIntervalos b);
+void mostrarConjuntoIntervalos(conjuntoIntervalos c);
+void liberarConjuntoIntervalos(conjuntoIntervalos *c);
+
+
+// polinomios
+polinomio crearPolinomio(int grado);
+polinomio crearPolinomioDesde(const double *coef, int grado);
+void liberarPolinomio(polinomio *p);
+polinomio copiarPolinomio(polinomio p);
+int gradoRealPolinomio(polinomio p);
+double evaluarPolinomio(polinomio p, double x);
+void mostrarPolinomio(polinomio p);
+polinomio sumarPolinomios(polinomio a, polinomio b);
+polinomio restarPolinomios(polinomio a, polinomio b);
+polinomio multiplicarPolinomios(polinomio a, polinomio b);
+int dividirPolinomios(polinomio dividendo, polinomio divisor, polinomio *cociente, polinomio *resto);
+int ruffiniPolinomio(polinomio p, double raiz, polinomio *cociente, double *resto);
+void aplicarRuffini(polinomio p);
+
+
+// funciones matemáticas f(x): constructores de expresiones
+expresion exprConstante(double v);
+expresion exprVariable(void);
+expresion exprBinaria(tipoNodoFuncion tipo, expresion izq, expresion der);
+expresion exprUnaria(tipoNodoFuncion tipo, expresion arg);
+expresion copiarExpresion(expresion e);
+void liberarExpresion(expresion e);
+void mostrarExpresion(expresion e);
+// funciones matemáticas f(x): cálculo
+double evaluarExpresion(expresion e, double x);
+expresion derivarExpresion(expresion e);
+double limiteExpresion(expresion e, double x0, int direccion);
+conjuntoIntervalos dominioExpresion(expresion e);
+asintotas calcularAsintotas(expresion e);
+void mostrarAsintotas(asintotas a);
+void liberarAsintotas(asintotas *a);
+// funciones definidas a trozos
+funcionMatematica crearFuncion(trozoFuncion *trozos, int numTrozos);
+double evaluarFuncion(funcionMatematica f, double x);
+conjuntoIntervalos dominioFuncion(funcionMatematica f);
+void mostrarFuncion(funcionMatematica f);
+void liberarFuncion(funcionMatematica *f);
+
+
+#define ITER_MONTECARLO_DEF 10000000L
+
+// calculadora de manos de cartas (baraja configurable)
+carta* generarBarajaConfig(barajaConfig b, int *numCartasTotal);
+boolean manoCumpleRequisitos(carta *mano, int numCartas, barajaConfig b, const requisitoMano *reqs, int numReqs);
+double probManoMonteCarlo(barajaConfig b, int cartasMano, const requisitoMano *reqs, int numReqs, long iteraciones);
+double probManoExacta(barajaConfig b, int cartasMano, const requisitoMano *reqs, int numReqs);
+double probParejasEnManoExacta(barajaConfig b, int cartasMano, int parejasObjetivo);
+double probTriosEnManoExacta(barajaConfig b, int cartasMano, int triosObjetivo);
+double probCuartetosEnManoExacta(barajaConfig b, int cartasMano, int cuartetosObjetivo);
+double probParejasEnMano(barajaConfig b, int cartasMano, int parejasObjetivo, long iteraciones);
+double probTriosEnMano(barajaConfig b, int cartasMano, int triosObjetivo, long iteraciones);
+double probCuartetosEnMano(barajaConfig b, int cartasMano, int cuartetosObjetivo, long iteraciones);
+double probCartasSuperioresEnMano(barajaConfig b, int cartasMano, int valorUmbral, int cuantasMin, long iteraciones);
+double probCartasSuperioresExacta(barajaConfig b, int cartasMano, int valorUmbral, int cuantasMin);
 
 #endif
