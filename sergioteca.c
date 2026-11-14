@@ -10601,3 +10601,1841 @@ double probManoExacta(barajaConfig b, int cartasMano, const requisitoMano *reqs,
     if (denom == 0.0) return 0.0;
     return favorable / denom;
 }
+
+
+/*****************************************************************************************************************/
+/******************************************** CALCULADORA ELECTORAL **********************************************/
+/*****************************************************************************************************************/
+
+#define EPS_ELECTORAL 1e-12
+
+static string duplicarStringElectoral(const char *s) {
+    if (!s) return NULL;
+    size_t n = strlen(s) + 1;
+    string copia = malloc(n);
+    if (copia) memcpy(copia, s, n);
+    return copia;
+}
+
+static void quitarFinLineaElectoral(char *s) {
+    if (!s) return;
+    size_t n = strlen(s);
+    while (n > 0 && (s[n - 1] == '\n' || s[n - 1] == '\r')) s[--n] = '\0';
+}
+
+static string leerCadenaElectoral(const char *mensaje) {
+    char buffer[256];
+    printf("%s", mensaje);
+    if (!fgets(buffer, sizeof(buffer), stdin)) return duplicarStringElectoral("");
+    quitarFinLineaElectoral(buffer);
+    return duplicarStringElectoral(buffer);
+}
+
+static int leerIntMinimoElectoral(const char *mensaje, int minimo) {
+    int valor;
+    do {
+        valor = leerInt(0, (string)mensaje);
+        if (valor < minimo) printf("El valor debe ser mayor o igual que %d.\n", minimo);
+    } while (valor < minimo);
+    return valor;
+}
+
+static double leerPorcentajeElectoral(const char *mensaje) {
+    double valor;
+    do {
+        valor = leerDouble(0.0, (string)mensaje);
+        if (valor < 0.0 || valor > 100.0) puts("El porcentaje debe estar entre 0 y 100.");
+    } while (valor < 0.0 || valor > 100.0);
+    return valor;
+}
+
+/**
+ * Crea un país copiando el nombre y todas sus circunscripciones.
+ * El objeto devuelto es propietario de toda su memoria.
+ */
+pais crearPais(string nombre, const circunscripcion *circunscripciones, int numCircunscripciones) {
+    pais p = {NULL, NULL, 0};
+    if (!nombre || !circunscripciones || numCircunscripciones <= 0) return p;
+
+    p.nombre = duplicarStringElectoral(nombre);
+    p.circunscripciones = calloc(numCircunscripciones, sizeof(circunscripcion));
+    if (!p.nombre || !p.circunscripciones) {
+        liberarPais(&p);
+        return p;
+    }
+
+    p.numCircunscripciones = numCircunscripciones;
+    for (int i = 0; i < numCircunscripciones; i++) {
+        if (!circunscripciones[i].nombre || circunscripciones[i].numEscannos < 0) {
+            liberarPais(&p);
+            return p;
+        }
+        p.circunscripciones[i].nombre = duplicarStringElectoral(circunscripciones[i].nombre);
+        p.circunscripciones[i].numEscannos = circunscripciones[i].numEscannos;
+        if (!p.circunscripciones[i].nombre) {
+            liberarPais(&p);
+            return p;
+        }
+    }
+    return p;
+}
+
+void liberarPais(pais *p) {
+    if (!p) return;
+    for (int i = 0; i < p->numCircunscripciones; i++) free(p->circunscripciones[i].nombre);
+    free(p->circunscripciones);
+    free(p->nombre);
+    p->nombre = NULL;
+    p->circunscripciones = NULL;
+    p->numCircunscripciones = 0;
+}
+
+pais crearPaisPorTeclado(void) {
+    pais resultado = {NULL, NULL, 0};
+    string nombre = leerCadenaElectoral("Nombre del país: ");
+    int n = leerIntMinimoElectoral("Número de circunscripciones: ", 1);
+    circunscripcion *circunscripciones = calloc(n, sizeof(circunscripcion));
+    if (!nombre || !circunscripciones) {
+        free(nombre);
+        free(circunscripciones);
+        return resultado;
+    }
+
+    for (int i = 0; i < n; i++) {
+        char mensaje[128];
+        snprintf(mensaje, sizeof(mensaje), "Nombre de la circunscripción %d: ", i + 1);
+        circunscripciones[i].nombre = leerCadenaElectoral(mensaje);
+        snprintf(mensaje, sizeof(mensaje), "Escaños de %s: ", circunscripciones[i].nombre);
+        circunscripciones[i].numEscannos = leerIntMinimoElectoral(mensaje, 0);
+    }
+
+    resultado = crearPais(nombre, circunscripciones, n);
+    for (int i = 0; i < n; i++) free(circunscripciones[i].nombre);
+    free(circunscripciones);
+    free(nombre);
+    return resultado;
+}
+
+static boolean divisoresElectoralesValidos(const double *divisores, int numDivisores,
+                                           double incrementoUltimoDivisor) {
+    if (!divisores || numDivisores <= 0 || incrementoUltimoDivisor <= 0.0) return FALSE;
+    for (int i = 0; i < numDivisores; i++)
+        if (divisores[i] <= 0.0 || (i > 0 && divisores[i] <= divisores[i - 1])) return FALSE;
+    return TRUE;
+}
+
+void establecerDivisoresNacionales(sistemaCalculoEscannos *calculo, const double *divisores,
+                                   int numDivisores, double incrementoUltimoDivisor) {
+    if (!calculo ||
+        divisoresElectoralesValidos(divisores, numDivisores, incrementoUltimoDivisor) != TRUE)
+        return;
+    double *copia = malloc(numDivisores * sizeof(double));
+    if (!copia) return;
+    memcpy(copia, divisores, numDivisores * sizeof(double));
+    free(calculo->divisoresNacionales);
+    calculo->divisoresNacionales = copia;
+    calculo->numDivisoresNacionales = numDivisores;
+    calculo->incrementoUltimoDivisorNacional = incrementoUltimoDivisor;
+}
+
+sistemaCalculoEscannos crearSistemaCalculoEscannos(boolean aplicaCuota, boolean acumulaRestosNacionales,
+                                                    const double *divisores, int numDivisores,
+                                                    double incrementoUltimoDivisor) {
+    sistemaCalculoEscannos calculo = {FALSE, FALSE, 0, NULL, 0, 0.0, NULL, 0, 0.0};
+    if (divisoresElectoralesValidos(divisores, numDivisores, incrementoUltimoDivisor) != TRUE)
+        return calculo;
+
+    calculo.divisores = malloc(numDivisores * sizeof(double));
+    if (!calculo.divisores) return calculo;
+    memcpy(calculo.divisores, divisores, numDivisores * sizeof(double));
+    calculo.aplicaCuota = aplicaCuota == TRUE ? TRUE : FALSE;
+    calculo.acumulaRestosNacionales =
+        calculo.aplicaCuota == TRUE && acumulaRestosNacionales == TRUE ? TRUE : FALSE;
+    calculo.numDivisores = numDivisores;
+    calculo.incrementoUltimoDivisor = incrementoUltimoDivisor;
+    establecerDivisoresNacionales(&calculo, divisores, numDivisores, incrementoUltimoDivisor);
+    if (!calculo.divisoresNacionales) {
+        free(calculo.divisores);
+        calculo.divisores = NULL;
+        calculo.numDivisores = 0;
+        calculo.incrementoUltimoDivisor = 0.0;
+    }
+    return calculo;
+}
+
+void establecerMinimoEscannosAcumulacion(sistemaCalculoEscannos *calculo, int minimoEscannos) {
+    if (!calculo) return;
+    calculo->minimoEscannosAcumulacion = minimoEscannos > 0 ? minimoEscannos : 0;
+}
+
+void liberarSistemaCalculoEscannos(sistemaCalculoEscannos *calculo) {
+    if (!calculo) return;
+    free(calculo->divisores);
+    free(calculo->divisoresNacionales);
+    calculo->divisores = NULL;
+    calculo->divisoresNacionales = NULL;
+    calculo->numDivisores = 0;
+    calculo->numDivisoresNacionales = 0;
+    calculo->incrementoUltimoDivisor = 0.0;
+    calculo->incrementoUltimoDivisorNacional = 0.0;
+    calculo->aplicaCuota = FALSE;
+    calculo->acumulaRestosNacionales = FALSE;
+    calculo->minimoEscannosAcumulacion = 0;
+}
+
+sistemaElectoral crearSistemaElectoral(pais p, int escannosTotales, double umbralCircunscripcion,
+                                       double umbralNacional, sistemaCalculoEscannos calculo) {
+    sistemaElectoral sistema;
+    memset(&sistema, 0, sizeof(sistema));
+    if (!p.nombre || !p.circunscripciones || p.numCircunscripciones <= 0 ||
+        escannosTotales < 0 || umbralCircunscripcion < 0.0 || umbralCircunscripcion > 100.0 ||
+        umbralNacional < 0.0 || umbralNacional > 100.0 ||
+        !calculo.divisores || calculo.numDivisores <= 0 ||
+        !calculo.divisoresNacionales || calculo.numDivisoresNacionales <= 0) return sistema;
+
+    int sumaEscannos = 0;
+    for (int i = 0; i < p.numCircunscripciones; i++) sumaEscannos += p.circunscripciones[i].numEscannos;
+    if (escannosTotales < sumaEscannos) return sistema;
+
+    sistema.pais = crearPais(p.nombre, p.circunscripciones, p.numCircunscripciones);
+    sistema.calculo = crearSistemaCalculoEscannos(calculo.aplicaCuota, calculo.acumulaRestosNacionales,
+                                                  calculo.divisores, calculo.numDivisores,
+                                                  calculo.incrementoUltimoDivisor);
+    establecerDivisoresNacionales(&sistema.calculo, calculo.divisoresNacionales,
+                                  calculo.numDivisoresNacionales,
+                                  calculo.incrementoUltimoDivisorNacional);
+    establecerMinimoEscannosAcumulacion(&sistema.calculo, calculo.minimoEscannosAcumulacion);
+    if (!sistema.pais.nombre || !sistema.calculo.divisores) {
+        liberarSistemaElectoral(&sistema);
+        return sistema;
+    }
+    sistema.escannosTotales = escannosTotales;
+    sistema.umbralCircunscripcion = umbralCircunscripcion;
+    sistema.umbralNacional = umbralNacional;
+    return sistema;
+}
+
+void liberarSistemaElectoral(sistemaElectoral *sistema) {
+    if (!sistema) return;
+    liberarPais(&sistema->pais);
+    liberarSistemaCalculoEscannos(&sistema->calculo);
+    sistema->escannosTotales = 0;
+    sistema->umbralCircunscripcion = 0.0;
+    sistema->umbralNacional = 0.0;
+}
+
+static sistemaCalculoEscannos preguntarCalculoElectoral(void) {
+    const char *opciones[] = {"dhondt", "saint-lague", "rollan", "hare"};
+    string opcion = elegirOpcion("Sistema de reparto", opciones, 4);
+    double dhondt[] = {1.0};
+    double saintLague[] = {1.0};
+    double rollan[] = {1.0, 2.0, 4.0, 6.0, 8.0, 10.0};
+    boolean cuota = strcasecmp(opcion, "hare") == 0 ? TRUE : FALSE;
+    boolean acumula = FALSE;
+    int minimoEscannos = 0;
+
+    if (cuota == TRUE) {
+        acumula = yesOrNo("¿Acumular los votos sobrantes y repartirlos a nivel nacional? ");
+        if (acumula == TRUE)
+            minimoEscannos = leerIntMinimoElectoral(
+                "Mínimo de escaños de la circunscripción para acumular sus restos (0 = todas): ", 0);
+    }
+
+    if (cuota == TRUE) {
+        const char *restos[] = {"dhondt", "saint-lague", "rollan"};
+        opcion = elegirOpcion("Divisores para los escaños sobrantes locales", restos, 3);
+    }
+
+    sistemaCalculoEscannos calculo;
+    if (strcasecmp(opcion, "dhondt") == 0)
+        calculo = crearSistemaCalculoEscannos(cuota, acumula, dhondt, 1, 1.0);
+    else if (strcasecmp(opcion, "saint-lague") == 0)
+        calculo = crearSistemaCalculoEscannos(cuota, acumula, saintLague, 1, 2.0);
+    else
+        calculo = crearSistemaCalculoEscannos(cuota, acumula, rollan, 6, 3.0);
+
+    if (yesOrNo("¿Usar divisores distintos para los escaños nacionales? ") == TRUE) {
+        const char *nacionales[] = {"dhondt", "saint-lague", "rollan"};
+        string opcionNacional =
+            elegirOpcion("Divisores para los escaños nacionales", nacionales, 3);
+        if (strcasecmp(opcionNacional, "dhondt") == 0)
+            establecerDivisoresNacionales(&calculo, dhondt, 1, 1.0);
+        else if (strcasecmp(opcionNacional, "saint-lague") == 0)
+            establecerDivisoresNacionales(&calculo, saintLague, 1, 2.0);
+        else
+            establecerDivisoresNacionales(&calculo, rollan, 6, 3.0);
+    }
+    establecerMinimoEscannosAcumulacion(&calculo, minimoEscannos);
+    return calculo;
+}
+
+sistemaElectoral crearSistemaElectoralPorTeclado(pais p) {
+    int suma = 0;
+    for (int i = 0; i < p.numCircunscripciones; i++) suma += p.circunscripciones[i].numEscannos;
+    int total;
+    do {
+        total = leerIntMinimoElectoral("Número total de escaños del sistema: ", 0);
+        if (total < suma)
+            printf("El total no puede ser menor que los %d escaños de las circunscripciones.\n", suma);
+    } while (total < suma);
+
+    sistemaCalculoEscannos calculo = preguntarCalculoElectoral();
+    double umbralCirc = leerPorcentajeElectoral("Umbral porcentual de la circunscripción: ");
+    double umbralNac = leerPorcentajeElectoral("Umbral porcentual nacional: ");
+    sistemaElectoral sistema = crearSistemaElectoral(p, total, umbralCirc, umbralNac, calculo);
+    liberarSistemaCalculoEscannos(&calculo);
+    return sistema;
+}
+
+
+partidosPoliticos crearPartidosPoliticos(const string *nombres, int numPartidos) {
+    partidosPoliticos partidos = {NULL, 0};
+    if (!nombres || numPartidos <= 0) return partidos;
+    partidos.partidos = calloc(numPartidos, sizeof(partidoPolitico));
+    if (!partidos.partidos) return partidos;
+    partidos.numPartidos = numPartidos;
+    for (int i = 0; i < numPartidos; i++) {
+        partidos.partidos[i].nombre = duplicarStringElectoral(nombres[i]);
+        if (!partidos.partidos[i].nombre) {
+            liberarPartidosPoliticos(&partidos);
+            return partidos;
+        }
+    }
+    return partidos;
+}
+
+partidosPoliticos crearPartidosPorTeclado(void) {
+    partidosPoliticos partidos = {NULL, 0};
+    int n = leerIntMinimoElectoral("Número de partidos políticos: ", 1);
+    string *nombres = calloc(n, sizeof(string));
+    if (!nombres) return partidos;
+    for (int i = 0; i < n; i++) {
+        char mensaje[128];
+        snprintf(mensaje, sizeof(mensaje), "Nombre del partido %d: ", i + 1);
+        nombres[i] = leerCadenaElectoral(mensaje);
+    }
+    partidos = crearPartidosPoliticos(nombres, n);
+    for (int i = 0; i < n; i++) free(nombres[i]);
+    free(nombres);
+    return partidos;
+}
+
+
+void liberarPartidosPoliticos(partidosPoliticos *partidos) {
+    if (!partidos) return;
+    for (int i = 0; i < partidos->numPartidos; i++) free(partidos->partidos[i].nombre);
+    free(partidos->partidos);
+    partidos->partidos = NULL;
+    partidos->numPartidos = 0;
+}
+
+matrizVotos crearMatrizVotos(int numPartidos, int numCircunscripciones, boolean sonPorcentajes) {
+    matrizVotos matriz = {NULL, 0, 0, FALSE};
+    if (numPartidos <= 0 || numCircunscripciones <= 0) return matriz;
+    matriz.votos = calloc(numPartidos, sizeof(double*));
+    if (!matriz.votos) return matriz;
+    matriz.filas = numPartidos;
+    matriz.columnas = numCircunscripciones;
+    matriz.sonPorcentajes = sonPorcentajes == TRUE ? TRUE : FALSE;
+    for (int i = 0; i < numPartidos; i++) {
+        matriz.votos[i] = calloc(numCircunscripciones, sizeof(double));
+        if (!matriz.votos[i]) {
+            liberarMatrizVotos(&matriz);
+            return matriz;
+        }
+    }
+    return matriz;
+}
+
+void liberarMatrizVotos(matrizVotos *votos) {
+    if (!votos) return;
+    for (int i = 0; i < votos->filas; i++) free(votos->votos[i]);
+    free(votos->votos);
+    votos->votos = NULL;
+    votos->filas = 0;
+    votos->columnas = 0;
+    votos->sonPorcentajes = FALSE;
+}
+
+matrizVotos crearMatrizVotosPorTeclado(const pais *p, const partidosPoliticos *partidos,
+                                       boolean sonPorcentajes) {
+    matrizVotos votos = {NULL, 0, 0, FALSE};
+    if (!p || !partidos || p->numCircunscripciones <= 0 || partidos->numPartidos <= 0) return votos;
+    votos = crearMatrizVotos(partidos->numPartidos, p->numCircunscripciones, sonPorcentajes);
+    if (!votos.votos) return votos;
+
+    for (int c = 0; c < p->numCircunscripciones; c++) {
+        double suma;
+        do {
+            suma = 0.0;
+            printf("\n%s:\n", p->circunscripciones[c].nombre);
+            for (int i = 0; i < partidos->numPartidos; i++) {
+                char mensaje[256];
+                snprintf(mensaje, sizeof(mensaje), "  %s (%s): ", partidos->partidos[i].nombre,
+                         sonPorcentajes == TRUE ? "porcentaje" : "votos");
+                do {
+                    votos.votos[i][c] = leerDouble(0.0, mensaje);
+                    if (votos.votos[i][c] < 0.0) puts("Los votos no pueden ser negativos.");
+                } while (votos.votos[i][c] < 0.0);
+                suma += votos.votos[i][c];
+            }
+            if (sonPorcentajes == TRUE && suma > 100.0 + 1e-9)
+                printf("Los porcentajes suman %.6f%%; no pueden superar el 100%%. Repita la circunscripción.\n", suma);
+        } while (sonPorcentajes == TRUE && suma > 100.0 + 1e-9);
+    }
+    return votos;
+}
+
+
+static tipoMatriz crearRepartoElectoral(int filas, int columnas) {
+    tipoMatriz reparto = {NULL, 0, 0};
+    if (filas <= 0 || columnas <= 0) return reparto;
+    reparto.matrix = calloc(filas, sizeof(int*));
+    if (!reparto.matrix) return reparto;
+    reparto.filas = filas;
+    reparto.columnas = columnas;
+    for (int i = 0; i < filas; i++) {
+        reparto.matrix[i] = calloc(columnas, sizeof(int));
+        if (!reparto.matrix[i]) {
+            liberarRepartoEscannos(&reparto);
+            return reparto;
+        }
+    }
+    return reparto;
+}
+
+void liberarRepartoEscannos(tipoMatriz *reparto) {
+    if (!reparto) return;
+    for (int i = 0; i < reparto->filas; i++) free(reparto->matrix[i]);
+    free(reparto->matrix);
+    reparto->matrix = NULL;
+    reparto->filas = 0;
+    reparto->columnas = 0;
+}
+
+static double divisorElectoral(const sistemaCalculoEscannos *calculo, int escannosYaAsignados,
+                               boolean repartoNacional) {
+    const double *divisores = repartoNacional == TRUE
+        ? calculo->divisoresNacionales : calculo->divisores;
+    int numDivisores = repartoNacional == TRUE
+        ? calculo->numDivisoresNacionales : calculo->numDivisores;
+    double incremento = repartoNacional == TRUE
+        ? calculo->incrementoUltimoDivisorNacional : calculo->incrementoUltimoDivisor;
+    if (escannosYaAsignados < numDivisores)
+        return divisores[escannosYaAsignados];
+    return divisores[numDivisores - 1] +
+           incremento * (escannosYaAsignados - numDivisores + 1);
+}
+
+static int elegirPartidoDivisorElectoral(const double *bases, const boolean *admitidos, int numPartidos,
+                                        const int *asignados, const sistemaCalculoEscannos *calculo,
+                                        boolean repartoNacional, double *cociente, double *divisor) {
+    int ganador = -1;
+    double mejorCociente = -1.0;
+    double mejorBase = -1.0;
+    double divisorGanador = 0.0;
+
+    for (int i = 0; i < numPartidos; i++) {
+        if (admitidos[i] != TRUE || bases[i] <= EPS_ELECTORAL) continue;
+        double divisorActual = divisorElectoral(calculo, asignados[i], repartoNacional);
+        double cocienteActual = bases[i] / divisorActual;
+        if (ganador < 0 || cocienteActual > mejorCociente + EPS_ELECTORAL ||
+            (fabs(cocienteActual - mejorCociente) <= EPS_ELECTORAL &&
+             (bases[i] > mejorBase + EPS_ELECTORAL ||
+              (fabs(bases[i] - mejorBase) <= EPS_ELECTORAL && i < ganador)))) {
+            ganador = i;
+            mejorCociente = cocienteActual;
+            mejorBase = bases[i];
+            divisorGanador = divisorActual;
+        }
+    }
+
+    if (ganador >= 0) {
+        if (cociente) *cociente = mejorCociente;
+        if (divisor) *divisor = divisorGanador;
+    }
+    return ganador;
+}
+
+static int repartirPorDivisoresElectorales(const double *bases, const boolean *admitidos, int numPartidos,
+                                           int numEscannos, const sistemaCalculoEscannos *calculo,
+                                           int *asignados, const partidosPoliticos *partidos,
+                                           const char *ambito, boolean repartoNacional,
+                                           boolean detallado) {
+    int repartidos = 0;
+    if (detallado == TRUE && numEscannos > 0)
+        printf("\nReparto por divisores - %s (%d escaños):\n", ambito, numEscannos);
+
+    for (int asiento = 0; asiento < numEscannos; asiento++) {
+        double cociente, divisor;
+        int ganador = elegirPartidoDivisorElectoral(bases, admitidos, numPartidos, asignados,
+                                                    calculo, repartoNacional, &cociente, &divisor);
+        if (ganador < 0) break;
+        asignados[ganador]++;
+        repartidos++;
+        if (detallado == TRUE)
+            printf("%d- %s :%d  (base=%.6f, divisor:%3.0f, cociente=%.6f)\n",
+                   asiento + 1, partidos->partidos[ganador].nombre, asignados[ganador],
+                   bases[ganador], divisor, cociente);
+    }
+
+    if (detallado == TRUE && numEscannos > 0) {
+        int *fuera = calloc(numPartidos, sizeof(int));
+        if (fuera) {
+            memcpy(fuera, asignados, numPartidos * sizeof(int));
+            for (int extra = 0; extra < 2; extra++) {
+                double cociente, divisor;
+                int ganador = elegirPartidoDivisorElectoral(bases, admitidos, numPartidos, fuera,
+                                                            calculo, repartoNacional,
+                                                            &cociente, &divisor);
+                if (ganador < 0) break;
+                fuera[ganador]++;
+                printf("[FUERA] %d- %s :%d  (base=%.6f, divisor=%.3f, cociente=%.6f)\n",
+                       repartidos + extra + 1, partidos->partidos[ganador].nombre, fuera[ganador],
+                       bases[ganador], divisor, cociente);
+            }
+            free(fuera);
+        }
+    }
+    return repartidos;
+}
+
+static boolean datosElectoralesValidos(const sistemaElectoral *sistema,
+                                       const partidosPoliticos *partidos,
+                                       const matrizVotos *votos) {
+    if (!sistema || !partidos || !votos || !sistema->pais.circunscripciones ||
+        !sistema->calculo.divisores || !sistema->calculo.divisoresNacionales ||
+        !partidos->partidos || !votos->votos ||
+        partidos->numPartidos <= 0 || votos->filas != partidos->numPartidos ||
+        votos->columnas != sistema->pais.numCircunscripciones) return FALSE;
+    for (int i = 0; i < votos->filas; i++) {
+        if (!votos->votos[i]) return FALSE;
+        for (int c = 0; c < votos->columnas; c++)
+            if (votos->votos[i][c] < 0.0 || !isfinite(votos->votos[i][c])) return FALSE;
+    }
+    if (votos->sonPorcentajes == TRUE) {
+        for (int c = 0; c < votos->columnas; c++) {
+            double suma = 0.0;
+            for (int i = 0; i < votos->filas; i++) suma += votos->votos[i][c];
+            if (suma > 100.0 + 1e-9) return FALSE;
+        }
+    }
+    return TRUE;
+}
+
+tipoMatriz calcularEscannos(const sistemaElectoral *sistema, const partidosPoliticos *partidos,
+                            const matrizVotos *votos, boolean detallado) {
+    tipoMatriz reparto = {NULL, 0, 0};
+    if (datosElectoralesValidos(sistema, partidos, votos) != TRUE) return reparto;
+
+    int np = partidos->numPartidos;
+    int nc = sistema->pais.numCircunscripciones;
+    reparto = crearRepartoElectoral(np, nc + 1);
+    if (!reparto.matrix) return reparto;
+
+    double *votosNacionales = calloc(np, sizeof(double));
+    double *restosNacionales = calloc(np, sizeof(double));
+    double *bases = calloc(np, sizeof(double));
+    boolean *admitidosNacionales = calloc(np, sizeof(boolean));
+    boolean *admitidos = calloc(np, sizeof(boolean));
+    int *asignados = calloc(np, sizeof(int));
+    if (!votosNacionales || !restosNacionales || !bases || !admitidosNacionales ||
+        !admitidos || !asignados) {
+        free(votosNacionales); free(restosNacionales); free(bases);
+        free(admitidosNacionales); free(admitidos); free(asignados);
+        liberarRepartoEscannos(&reparto);
+        return reparto;
+    }
+
+    double totalNacional = votos->sonPorcentajes == TRUE ? 100.0 * nc : 0.0;
+    for (int i = 0; i < np; i++)
+        for (int c = 0; c < nc; c++) votosNacionales[i] += votos->votos[i][c];
+    if (votos->sonPorcentajes != TRUE)
+        for (int i = 0; i < np; i++) totalNacional += votosNacionales[i];
+    for (int i = 0; i < np; i++) {
+        double porcentaje = totalNacional > EPS_ELECTORAL ? 100.0 * votosNacionales[i] / totalNacional : 0.0;
+        admitidosNacionales[i] =
+            votosNacionales[i] > EPS_ELECTORAL && porcentaje + EPS_ELECTORAL >= sistema->umbralNacional
+            ? TRUE : FALSE;
+    }
+
+    int escannosCircunscripciones = 0;
+    int pendientesGlobales = 0;
+    if (detallado == TRUE) {
+        printf("\n================ REPARTO ELECTORAL DETALLADO ================\n");
+        printf("Umbral de circunscripción: %.2f%% | Umbral nacional: %.2f%%\n",
+               sistema->umbralCircunscripcion, sistema->umbralNacional);
+    }
+
+    for (int c = 0; c < nc; c++) {
+        int escannos = sistema->pais.circunscripciones[c].numEscannos;
+        escannosCircunscripciones += escannos;
+        double totalCirc = votos->sonPorcentajes == TRUE ? 100.0 : 0.0;
+        if (votos->sonPorcentajes != TRUE)
+            for (int i = 0; i < np; i++) totalCirc += votos->votos[i][c];
+
+        for (int i = 0; i < np; i++) {
+            double porcentaje = totalCirc > EPS_ELECTORAL ? 100.0 * votos->votos[i][c] / totalCirc : 0.0;
+            admitidos[i] = admitidosNacionales[i] == TRUE && votos->votos[i][c] > EPS_ELECTORAL &&
+                           porcentaje + EPS_ELECTORAL >= sistema->umbralCircunscripcion ? TRUE : FALSE;
+            bases[i] = votos->votos[i][c];
+            asignados[i] = 0;
+        }
+
+        if (detallado == TRUE)
+            printf("\n---------------- %s: %d escaños ----------------\n",
+                   sistema->pais.circunscripciones[c].nombre, escannos);
+
+        if (sistema->calculo.aplicaCuota == TRUE && escannos > 0 && totalCirc > EPS_ELECTORAL) {
+            double cuota = totalCirc / escannos;
+            int iniciales = 0;
+            boolean acumulaCircunscripcion =
+                sistema->calculo.acumulaRestosNacionales == TRUE &&
+                (sistema->calculo.minimoEscannosAcumulacion <= 0 ||
+                 escannos >= sistema->calculo.minimoEscannosAcumulacion)
+                ? TRUE : FALSE;
+            if (detallado == TRUE) {
+                printf("Cuota Hare de la circunscripción: %.10f votos por escaño\n", cuota);
+                printf("Destino de los restos: %s\n",
+                       acumulaCircunscripcion == TRUE ? "acumulación nacional" : "reparto en la circunscripción");
+            }
+            for (int i = 0; i < np; i++) {
+                double porcentaje = 100.0 * votos->votos[i][c] / totalCirc;
+                double cuotaPartido = votos->votos[i][c] / cuota;
+                int directos = admitidos[i] == TRUE ? (int)floor(votos->votos[i][c] / cuota + EPS_ELECTORAL) : 0;
+                if (directos < 0) directos = 0;
+                reparto.matrix[i][c] = directos;
+                iniciales += directos;
+                double resto = admitidos[i] == TRUE ? votos->votos[i][c] - directos * cuota : 0.0;
+                if (resto < EPS_ELECTORAL) resto = 0.0;
+                bases[i] = resto;
+                if (acumulaCircunscripcion == TRUE) restosNacionales[i] += resto;
+                if (detallado == TRUE) {
+                    printf("  %-24s votos= %8.0f (%5.3f%%) cuota-partido=%5.3f "
+                           "directos=%3d resto=%5.3f",
+                           partidos->partidos[i].nombre, votos->votos[i][c], porcentaje,
+                           cuotaPartido, directos, resto);
+                    if (admitidos[i] != TRUE) {
+                        printf("  [NO ADMISIBLE]\n");
+                    } else if (acumulaCircunscripcion == TRUE) {
+                        printf("  acumulado-nacional=%5.3f\n", restosNacionales[i]);
+                    } else {
+                        printf("  [RESTO LOCAL]\n");
+                    }
+                }
+            }
+
+            int restantes = escannos - iniciales;
+            if (restantes < 0) restantes = 0;
+            if (acumulaCircunscripcion == TRUE) {
+                pendientesGlobales += restantes;
+                if (detallado == TRUE)
+                    printf("  %d escaños se acumulan para el reparto nacional de restos.\n", restantes);
+            } else {
+                memset(asignados, 0, np * sizeof(int));
+                repartirPorDivisoresElectorales(bases, admitidos, np, restantes, &sistema->calculo,
+                                                asignados, partidos,
+                                                sistema->pais.circunscripciones[c].nombre,
+                                                FALSE, detallado);
+                for (int i = 0; i < np; i++) reparto.matrix[i][c] += asignados[i];
+            }
+        } else if (escannos > 0) {
+            repartirPorDivisoresElectorales(bases, admitidos, np, escannos, &sistema->calculo,
+                                            asignados, partidos,
+                                            sistema->pais.circunscripciones[c].nombre,
+                                            FALSE, detallado);
+            for (int i = 0; i < np; i++) reparto.matrix[i][c] = asignados[i];
+        }
+    }
+
+    int escannosFueraCircunscripciones = sistema->escannosTotales - escannosCircunscripciones;
+    if (escannosFueraCircunscripciones < 0) escannosFueraCircunscripciones = 0;
+
+    if (sistema->calculo.aplicaCuota == TRUE &&
+        sistema->calculo.acumulaRestosNacionales == TRUE) {
+        pendientesGlobales += escannosFueraCircunscripciones;
+        if (detallado == TRUE) {
+            printf("\n================ RESTOS ACUMULADOS ================\n");
+            for (int i = 0; i < np; i++)
+                printf("  %-24s %.6f\n", partidos->partidos[i].nombre, restosNacionales[i]);
+            printf("Escaños pendientes acumulados: %d (%d adicionales no territoriales)\n",
+                   pendientesGlobales, escannosFueraCircunscripciones);
+        }
+        memset(asignados, 0, np * sizeof(int));
+        for (int i = 0; i < np; i++)
+            admitidos[i] = admitidosNacionales[i] == TRUE && restosNacionales[i] > EPS_ELECTORAL ? TRUE : FALSE;
+        repartirPorDivisoresElectorales(restosNacionales, admitidos, np, pendientesGlobales,
+                                        &sistema->calculo, asignados, partidos,
+                                        "restos nacionales", TRUE, detallado);
+        for (int i = 0; i < np; i++) reparto.matrix[i][nc] = asignados[i];
+    } else if (escannosFueraCircunscripciones > 0) {
+        memset(asignados, 0, np * sizeof(int));
+        repartirPorDivisoresElectorales(votosNacionales, admitidosNacionales, np,
+                                        escannosFueraCircunscripciones, &sistema->calculo,
+                                        asignados, partidos, "escaños nacionales", TRUE, detallado);
+        for (int i = 0; i < np; i++) reparto.matrix[i][nc] = asignados[i];
+    }
+
+    free(votosNacionales);
+    free(restosNacionales);
+    free(bases);
+    free(admitidosNacionales);
+    free(admitidos);
+    free(asignados);
+    return reparto;
+}
+
+void mostrarRepartoEscannos(const sistemaElectoral *sistema, const partidosPoliticos *partidos,
+                            tipoMatriz reparto) {
+    if (!sistema || !partidos || !reparto.matrix ||
+        reparto.filas != partidos->numPartidos ||
+        reparto.columnas != sistema->pais.numCircunscripciones + 1) return;
+
+    int nc = sistema->pais.numCircunscripciones;
+    printf("\n================ RESULTADO ELECTORAL ================\n");
+    for (int c = 0; c < nc; c++) {
+        printf("\n%s (%d escaños):\n", sistema->pais.circunscripciones[c].nombre,
+               sistema->pais.circunscripciones[c].numEscannos);
+        for (int i = 0; i < partidos->numPartidos; i++)
+            if (reparto.matrix[i][c] > 0)
+                printf("  %-28s %d\n", partidos->partidos[i].nombre, reparto.matrix[i][c]);
+    }
+
+    int sumaNacional = 0;
+    for (int i = 0; i < partidos->numPartidos; i++) sumaNacional += reparto.matrix[i][nc];
+    if (sumaNacional > 0) {
+        printf("\nReparto nacional (%d escaños):\n", sumaNacional);
+        for (int i = 0; i < partidos->numPartidos; i++)
+            if (reparto.matrix[i][nc] > 0)
+                printf("  %-28s %d\n", partidos->partidos[i].nombre, reparto.matrix[i][nc]);
+    }
+
+    printf("\nTotales por partido:\n");
+    int totalAsignado = 0;
+    for (int i = 0; i < partidos->numPartidos; i++) {
+        int total = 0;
+        for (int c = 0; c <= nc; c++) total += reparto.matrix[i][c];
+        totalAsignado += total;
+        printf("  %-28s %d\n", partidos->partidos[i].nombre, total);
+    }
+    printf("  %-28s %d de %d\n", "TOTAL ASIGNADO", totalAsignado, sistema->escannosTotales);
+    if (totalAsignado < sistema->escannosTotales)
+        printf("Aviso: %d escaños no pudieron asignarse porque no había candidaturas admitidas con votos.\n",
+               sistema->escannosTotales - totalAsignado);
+}
+
+void calculadoraElectoral(void) {
+    sistemaElectoral sistema;
+    if (yesOrNo("¿Usar una configuración territorial de España? ") == TRUE) {
+        sistema = crearPaisEspanna();
+    } else {
+        pais p = crearPaisPorTeclado();
+        sistema = crearSistemaElectoralPorTeclado(p);
+        liberarPais(&p);
+    }
+    if (!sistema.pais.nombre) {
+        puts("No se pudo crear el sistema electoral.");
+        return;
+    }
+
+    partidosPoliticos partidos;
+    matrizVotos votos;
+    if (strcmp(sistema.pais.nombre, "España") == 0 &&
+        yesOrNo("¿Usar uno de los conjuntos de partidos y votos incluidos? ") == TRUE) {
+        const char *elecciones[] = {
+            "estimacion-actual", "2023", "noviembre-2019", "abril-2019",
+            "2016", "2015", "2011", "2008"
+        };
+        string eleccion = elegirOpcion("Conjunto de votos", elecciones, 8);
+        partidos = crearPartidosEleccionEspanna(eleccion);
+        votos = crearVotosEleccionEspanna(&sistema.pais, eleccion);
+    } else {
+        partidos = crearPartidosPorTeclado();
+        boolean porcentajes = yesOrNo("¿Introducir porcentajes en vez de cantidades absolutas de votos? ");
+        votos = crearMatrizVotosPorTeclado(&sistema.pais, &partidos, porcentajes);
+    }
+
+    boolean detallado = yesOrNo("¿Mostrar el reparto detallado escaño a escaño? ");
+    tipoMatriz reparto = calcularEscannos(&sistema, &partidos, &votos, detallado);
+    if (!reparto.matrix) {
+        puts("No se pudo calcular el reparto: revise el sistema y la matriz de votos.");
+    } else {
+        mostrarRepartoEscannos(&sistema, &partidos, reparto);
+    }
+
+    liberarRepartoEscannos(&reparto);
+    liberarMatrizVotos(&votos);
+    liberarPartidosPoliticos(&partidos);
+    liberarSistemaElectoral(&sistema);
+}
+
+
+/*****************************************************************************************************************/
+/************************ DATOS Y FACILIDADES ELECTORALES ESPECÍFICAS DE ESPAÑA **********************************/
+/*****************************************************************************************************************/
+/* Fuente histórica: Ministerio del Interior, hoja Congreso de Elecciones-Congreso.xlsx.
+ * Las matrices guardan exclusivamente cantidades de votos provinciales.
+ * ESTIMACION contiene cantidades proyectadas a partir de sus porcentajes autonómicos y la
+ * participación provincial de 2023, ya materializadas como enteros en su propia matriz.
+ */
+
+#define NUM_PROVINCIAS_ESPANNA 52
+#define NUM_PARTIDOS_ESTIMACION 13
+static const char *const NOMBRES_ESTIMACION[] = {
+    "PP", "PSOE", "VOX", "Frente Amplio", "Podemos", "SALF", "ERC",
+    "JxCat", "EH Bildu", "PNV", "Adelante Andalucía", "BNG", "CCa"
+};
+static const unsigned int VOTOS_ESTIMACION[NUM_PARTIDOS_ESTIMACION][NUM_PROVINCIAS_ESPANNA] = {
+    {
+        79607, 310761, 103761, 20919, 206334, 38947, 142453, 169656, 360643, 75419, 80541, 85826, 205783,
+        140025, 106421, 101844, 144898, 286058, 40959, 46588, 43668, 162419, 50715, 82948, 41460, 119100,
+        109435, 24950, 83815, 1390422, 254633, 274741, 110928, 78625, 38552, 126141, 241916, 78354, 79166,
+        117809, 35233, 342173, 20186, 49757, 26251, 139353, 496683, 125764, 41116, 179368, 11439, 12537
+    },
+    {
+        60363, 247188, 82559, 39503, 171647, 26174, 126873, 124008, 803178, 142424, 54126, 76439, 163734,
+        95661, 84650, 77225, 115291, 168680, 31058, 87979, 97252, 129231, 38455, 65999, 31281, 94764,
+        73544, 55565, 49423, 824221, 202603, 145746, 81974, 46363, 25908, 149538, 142651, 52905, 53202,
+        139660, 23677, 272255, 13565, 110812, 19806, 105667, 395076, 84518, 27631, 135330, 8663, 5590
+    },
+    {
+        58306, 223539, 70031, 7661, 115944, 20708, 82246, 116157, 336102, 27619, 42823, 49552, 138887,
+        75037, 76551, 74593, 97795, 51234, 30000, 17061, 40696, 109620, 37145, 55983, 26797, 80383,
+        58186, 23252, 15012, 771534, 171858, 233387, 31723, 14082, 20498, 114284, 43328, 26881, 42092,
+        106735, 18733, 230940, 10733, 46371, 16967, 102066, 357278, 66868, 21861, 115931, 11106, 6517
+    },
+    {
+        9246, 78230, 17990, 12328, 52718, 4046, 15854, 48466, 235005, 44447, 8366, 9552, 35677,
+        17332, 26790, 11829, 25122, 43983, 4757, 27456, 28455, 28159, 5890, 14381, 8213, 20649,
+        11367, 16258, 12887, 325141, 44147, 39185, 27348, 12089, 4005, 33983, 37196, 6917, 8223,
+        31739, 3660, 59324, 2097, 32423, 5200, 16185, 125033, 13064, 4271, 35531, 447, 473
+    },
+    {
+        4579, 0, 9445, 5834, 24896, 1881, 8025, 22899, 0, 21034, 3889, 4835, 18731,
+        8194, 0, 5858, 13189, 20805, 2356, 12993, 0, 14784, 2917, 7550, 4076, 10841,
+        5285, 0, 6096, 153729, 23177, 18545, 12922, 5719, 1862, 0, 17595, 3284, 3823,
+        0, 1701, 31145, 975, 0, 2581, 8015, 0, 6073, 1985, 17636, 207, 216
+    },
+    {
+        6016, 23019, 6907, 795, 11941, 2135, 8495, 11978, 34677, 2866, 4416, 5118, 13698,
+        7738, 7883, 7697, 9645, 5286, 3096, 1770, 4199, 10811, 3833, 5521, 2770, 7928,
+        6000, 2399, 1549, 79391, 16949, 24079, 3282, 1453, 2114, 11804, 4470, 2725, 4341,
+        11025, 1932, 22776, 1107, 4784, 1754, 10532, 36791, 6896, 2254, 11982, 1143, 678
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 471343, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 57072, 0, 0, 0, 0, 0,
+        0, 32608, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 65030, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 294756, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 35690, 0, 0, 0, 0, 0,
+        0, 20392, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 40667, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 43291, 0, 0, 0, 0, 0, 156081, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 96415, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 59857, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 36375, 0, 0, 0, 0, 0, 131145, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 81011, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 24414, 0, 0, 0, 0, 0, 0, 0, 0, 0, 48419,
+        0, 0, 0, 34094, 0, 0, 0, 0, 38216, 0, 19517, 0, 28024,
+        0, 0, 0, 0, 59914, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 80511, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 93116, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 27283, 0, 0, 0, 0, 25594, 0, 0, 78747, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 65426, 0, 0, 0,
+        61105, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+};
+
+#define NUM_PARTIDOS_2023 17
+static const char *const NOMBRES_2023[] = {
+    "PP", "PSOE", "VOX", "Sumar", "ERC", "JxCat", "EH Bildu", "PNV", "BNG", "CCa", "Nueva Canarias", "UPN", "Geroa Bai", "CUP", "Existe", "UPL", "CpM"
+};
+static const unsigned int VOTOS_2023[NUM_PARTIDOS_2023][NUM_PROVINCIAS_ESPANNA] = {
+    {
+        88299, 330293, 131524, 30212, 212816, 42369, 148068, 179303, 367519, 70533, 82329, 89633, 221703,
+        147326, 108302, 114709, 169976, 292272, 45255, 32721, 31341, 185996, 51195, 93565, 45783, 137617,
+        101605, 23699, 99769, 1463183, 302000, 307972, 57134, 93182, 40709, 136857, 227658, 79715, 93318,
+        174770, 39894, 353663, 18895, 51061, 26586, 146533, 483469, 129170, 46196, 186776, 12918, 13446
+    },
+    {
+        76322, 287737, 93282, 46775, 205049, 26828, 153473, 151786, 952347, 157448, 69775, 91692, 211200,
+        116596, 100530, 100102, 144080, 190897, 42528, 87709, 93448, 165862, 46479, 92326, 40307, 133819,
+        92578, 54414, 60163, 1004599, 239172, 189210, 93553, 56035, 33613, 175671, 179737, 62322, 60718,
+        165590, 27113, 387760, 14966, 121126, 22226, 126072, 461353, 103596, 33601, 159858, 11332, 6943
+    },
+    {
+        36750, 146133, 68364, 6573, 74571, 15068, 53492, 76547, 201775, 16069, 25858, 32076, 96720,
+        49243, 48913, 46046, 62526, 34410, 17700, 7877, 22706, 81080, 27126, 37572, 15155, 54400,
+        35451, 12560, 8643, 506164, 129758, 163124, 19491, 9080, 12504, 77343, 27539, 17056, 29203,
+        0, 12510, 141087, 4978, 38039, 9932, 76044, 218657, 47948, 13652, 79376, 7752, 4359
+    },
+    {
+        15834, 115787, 21485, 21561, 88630, 5027, 26778, 83487, 405993, 66592, 17508, 16354, 82115,
+        29713, 44187, 17405, 61594, 82618, 6325, 40081, 35344, 58567, 12907, 26752, 13774, 29461,
+        18577, 14561, 10287, 557780, 96652, 71578, 43922, 10171, 5877, 54369, 75615, 11470, 11012,
+        53632, 7137, 148745, 1711, 41719, 4126, 31876, 242839, 28049, 5839, 69925, 821, 827
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 328697, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 47531, 0, 0, 0, 0, 0,
+        0, 34331, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 55461, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 258159, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 63251, 0, 0, 0, 0, 0,
+        0, 33228, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 40791, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 32987, 0, 0, 0, 0, 0, 125867, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 117321, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 58954, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 28075, 0, 0, 0, 0, 0, 164188, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 85026, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 67653, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 17197, 0, 0, 0, 0, 15317, 0, 0, 53828, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 33558, 0, 0, 0,
+        82805, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 42430, 0, 0, 0,
+        3165, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 52188, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 9938, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 67266, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 18229, 0, 0, 0, 0, 0,
+        0, 5449, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 8700, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1312, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 11348, 0, 0, 0, 0, 7780, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        22675, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 526, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1298
+    },
+};
+
+#define NUM_PARTIDOS_2019_11 20
+static const char *const NOMBRES_2019_11[] = {
+    "PSOE", "PP", "VOX", "Podemos/IU", "Ciudadanos", "ERC", "JxCat", "CUP", "EH Bildu", "PNV", "BNG", "CCa", "PRC", "Navarra Suma", "Más País/Compromís", "MÉS", "Geroa Bai", "Existe", "MDyC", "CpM"
+};
+static const unsigned int VOTOS_2019_11[NUM_PARTIDOS_2019_11][NUM_PROVINCIAS_ESPANNA] = {
+    {
+        69848, 240202, 89295, 37488, 186211, 24474, 142312, 115567, 638319, 120566, 64182, 85135, 188271,
+        76028, 84078, 92046, 146761, 184178, 40670, 69342, 52723, 160190, 41167, 91656, 38101, 141737,
+        87896, 29983, 57537, 957401, 226831, 177154, 83734, 56934, 31847, 141078, 166377, 57485, 57481,
+        132518, 25233, 380385, 16043, 73641, 18934, 116282, 375879, 94384, 32747, 158326, 10455, 5087
+    },
+    {
+        58835, 207310, 78072, 25506, 129945, 32527, 92742, 103722, 225645, 55621, 61228, 61527, 111089,
+        84583, 70176, 74835, 99999, 187127, 33721, 23619, 17449, 105192, 30443, 49452, 29804, 82055,
+        74672, 14697, 68530, 887474, 163177, 189500, 0, 67580, 34195, 103375, 151961, 56450, 67715,
+        93434, 28057, 188166, 15247, 29923, 17520, 94378, 306929, 91857, 33495, 119909, 7439, 9136
+    },
+    {
+        44306, 167395, 80714, 6421, 88788, 17313, 64016, 77520, 184715, 15284, 29579, 35807, 131205,
+        48827, 54849, 56050, 82534, 50325, 20108, 7274, 18489, 99928, 31683, 52485, 17237, 71950,
+        40884, 9312, 14652, 653476, 162280, 199829, 19440, 13285, 13816, 64515, 38119, 18908, 34929,
+        53491, 14569, 188813, 6264, 31124, 9346, 86049, 245890, 56353, 17036, 92353, 11752, 5692
+    },
+        {
+        20771, 108533, 24400, 28186, 89301, 6059, 33971, 82225, 452482, 97125, 22058, 20101, 93541,
+        28376, 39251, 22250, 64769, 77069, 7529, 57363, 33710, 59331, 14897, 30389, 14035, 35962,
+        27478, 16337, 16548, 463629, 97801, 63461, 55498, 13573, 7746, 74648, 81041, 16273, 13608,
+        64613, 7901, 153435, 3517, 46644, 3982, 34837, 191812, 34313, 7001, 57875, 1300, 809
+    },
+        {
+        15947, 69143, 22835, 2526, 37374, 6119, 29520, 33451, 174124, 6929, 16214, 15533, 55490,
+        15609, 20302, 18337, 36229, 28469, 5094, 3824, 13869, 37772, 10169, 18382, 9244, 24816,
+        16731, 7128, 5811, 323076, 66995, 53201, 0, 6397, 5937, 28018, 23984, 11673, 16886,
+        22979, 6861, 83575, 2670, 22814, 3732, 24871, 106820, 26947, 6835, 47001, 1138, 917
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 618909, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 91932, 0, 0, 0, 0, 0,
+        0, 65236, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 98782, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 343931, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 88060, 0, 0, 0, 0, 0,
+        0, 46773, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 51461, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 179041, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 31703, 0, 0, 0, 0, 0,
+        0, 14098, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 22129, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 27453, 0, 0, 0, 0, 0, 94669, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 98951, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 56548, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 40262, 0, 0, 0, 0, 0, 221979, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 116761, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 58135, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 12940, 0, 0, 0, 0, 10256, 0, 0, 39125, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 48028, 0, 0, 0,
+        76261, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        68830, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 99078, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 35612, 0, 0, 12732, 0, 0, 10652, 41826, 8542, 0, 0, 11316,
+        0, 18140, 0, 0, 12619, 0, 0, 0, 8629, 0, 0, 0, 0,
+        0, 0, 0, 201389, 14112, 13439, 0, 0, 0, 8389, 10207, 0, 0,
+        6583, 0, 22388, 0, 0, 0, 0, 122535, 0, 0, 23196, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 18295, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 12709, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 19761, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 819, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 8955
+    },
+};
+
+#define NUM_PARTIDOS_2019_04 21
+static const char *const NOMBRES_2019_04[] = {
+    "PSOE", "PP", "VOX", "Podemos/IU", "Ciudadanos", "ERC", "JxCat", "Front Republicà", "EH Bildu", "PNV", "BNG", "CCa", "Nueva Canarias", "Compromís", "PRC", "Navarra Suma", "MÉS", "Geroa Bai", "El Pi", "PACMA", "CpM"
+};
+static const unsigned int VOTOS_2019_04[NUM_PARTIDOS_2019_04][NUM_PROVINCIAS_ESPANNA] = {
+        {
+        75005, 259404, 98924, 39722, 207586, 26503, 157164, 136698, 769548, 136547, 64287, 93016, 210131,
+        90534, 92379, 100720, 163000, 212665, 42654, 77720, 65422, 177478, 42521, 97766, 41354, 152932,
+        95536, 37637, 66441, 1031534, 251908, 190540, 94551, 63304, 33209, 154342, 185785, 57307, 59331,
+        141132, 26088, 416543, 16513, 89650, 25629, 123561, 394703, 97244, 34628, 173557, 13800, 6989
+    },
+    {
+        51817, 179056, 73952, 24385, 112180, 32001, 83278, 87352, 155935, 49859, 53926, 57195, 99394,
+        77902, 63756, 69559, 89203, 172799, 31997, 20797, 12377, 96588, 28618, 44909, 25149, 75885,
+        68530, 11153, 67191, 705119, 144562, 180163, 0, 67020, 31332, 88313, 144290, 47947, 60154,
+        76491, 24853, 162891, 13887, 21376, 18566, 87134, 255868, 78433, 32750, 99527, 8147, 8087
+    },
+    {
+        33948, 115249, 62648, 5608, 72018, 14623, 44890, 58567, 112019, 15839, 24382, 25903, 87438,
+        40139, 37551, 40313, 56919, 38187, 16755, 6783, 10715, 73914, 23501, 33920, 13389, 46934,
+        33653, 6005, 11450, 524176, 114199, 143234, 17771, 9984, 12407, 38229, 27426, 16255, 26631,
+        31385, 11468, 136949, 4866, 20105, 8336, 66927, 170070, 45965, 12887, 70663, 9092, 5807
+    },
+        {
+        24855, 127615, 28934, 31469, 107426, 7730, 38252, 92477, 509016, 121740, 27436, 24292, 110807,
+        36784, 43656, 26952, 70427, 100019, 9482, 71296, 36947, 71466, 17524, 34396, 17151, 40880,
+        35103, 18723, 20282, 613911, 118537, 80053, 68393, 17213, 9787, 91216, 100547, 21331, 16575,
+        75695, 8931, 179497, 4481, 50979, 8224, 41934, 211527, 39305, 9187, 77555, 1838, 1292
+    },
+        {
+        43835, 177691, 56268, 7082, 104688, 19102, 75583, 90340, 373820, 21392, 43533, 42452, 131567,
+        54361, 51017, 50733, 79978, 81677, 16467, 11892, 34009, 90935, 26817, 44842, 24568, 61413,
+        50945, 19150, 17812, 792203, 159316, 150289, 0, 20689, 16843, 84015, 63867, 32181, 43580,
+        71667, 18460, 187243, 8501, 52395, 15357, 69678, 254360, 67775, 18729, 115651, 4546, 4351
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 716714, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 114031, 0, 0, 0, 0, 0,
+        0, 75760, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 113887, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 316904, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 85863, 0, 0, 0, 0, 0,
+        0, 46781, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 51239, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 84945, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 14434, 0, 0, 0, 0, 0,
+        0, 6194, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 8234, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 24747, 0, 0, 0, 0, 0, 91771, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 96364, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 46765, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 40300, 0, 0, 0, 0, 0, 235916, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 119668, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 45095, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 9658, 0, 0, 0, 0, 7548, 0, 0, 32132, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 34853, 0, 0, 0,
+        102811, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 36225, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 31030, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 16713, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 126078, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        52266, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 107619, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 25191, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 22309, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 11692, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        2205, 12982, 3452, 1869, 6670, 673, 2938, 8864, 50505, 6187, 1981, 1724, 11079,
+        3049, 3381, 2360, 4946, 7176, 776, 3171, 5112, 5804, 1816, 3182, 1013, 3369,
+        2338, 2089, 1602, 50909, 15122, 10611, 3325, 1576, 799, 8669, 6859, 1394, 1370,
+        9157, 611, 15073, 263, 6189, 452, 3931, 20923, 2699, 585, 5469, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6857
+    },
+};
+
+#define NUM_PARTIDOS_2016 13
+static const char *const NOMBRES_2016[] = {
+    "PP", "PSOE", "Podemos/IU", "Ciudadanos", "ERC", "CDC", "EH Bildu", "PNV", "BNG", "CCa", "Geroa Bai", "PACMA", "SI"
+};
+static const unsigned int VOTOS_2016[NUM_PARTIDOS_2016][NUM_PROVINCIAS_ESPANNA] = {
+    {
+        89717, 329628, 131801, 34276, 209632, 50931, 149603, 163045, 357759, 78965, 88785, 95419, 198876,
+        140252, 106746, 121622, 153750, 257855, 53004, 35312, 31035, 172721, 52047, 81959, 42332, 131234,
+        112723, 24503, 91516, 1325665, 256033, 333109, 106976, 92539, 45965, 170316, 208921, 73708, 97672,
+        163129, 40172, 299884, 22264, 51241, 30913, 159521, 482855, 132026, 52555, 179211, 15991, 13522
+    },
+    {
+        59617, 187484, 84988, 26381, 147920, 19277, 133392, 93363, 444812, 86425, 45724, 78767, 175498,
+        79407, 66062, 81728, 139281, 139973, 34426, 51449, 38558, 151445, 30282, 88100, 29915, 138612,
+        73681, 22533, 45796, 678340, 201444, 144937, 58173, 43429, 24751, 119351, 118816, 42010, 43252,
+        101120, 19014, 347470, 12762, 53967, 19724, 97733, 285732, 71780, 26045, 125321, 6974, 6805
+    },
+    {
+        33509, 193263, 40578, 51827, 141845, 12527, 47182, 118082, 694315, 179347, 35705, 33164, 130643,
+        59845, 72281, 37510, 85058, 148566, 15263, 104566, 53277, 86975, 23884, 40023, 22430, 53239,
+        49484, 30182, 32752, 737885, 140829, 103522, 94972, 29136, 15077, 113256, 137088, 28772, 25441,
+        85178, 13440, 214663, 7599, 75328, 12558, 53994, 394227, 51637, 15403, 104199, 3345, 2667
+    },
+        {
+        31976, 138517, 41897, 8372, 74961, 14096, 40417, 67700, 305075, 20685, 30361, 24343, 88029,
+        48626, 44121, 33126, 55248, 60347, 10868, 11683, 23748, 66000, 21586, 28685, 17934, 38884,
+        35870, 12592, 13343, 616503, 121294, 111961, 20505, 13133, 12428, 65172, 48302, 24180, 31878,
+        52576, 13595, 138086, 5679, 39082, 9871, 47705, 205489, 49283, 12423, 86434, 3549, 3352
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 438126, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 80824, 0, 0, 0, 0, 0,
+        0, 45525, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 67759, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 323824, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 71453, 0, 0, 0, 0, 0,
+        0, 40985, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 47226, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 15858, 0, 0, 0, 0, 0, 67653, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 69828, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 31374, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 26703, 0, 0, 0, 0, 0, 175296, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 85015, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 19343, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 5009, 0, 0, 0, 0, 4107, 0, 0, 16793, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 17982, 0, 0, 0,
+        60271, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 14343, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        1985, 10632, 2689, 1657, 6398, 610, 2766, 7266, 47660, 4865, 1782, 1690, 9719,
+        3369, 2985, 2334, 4234, 6857, 785, 2788, 4627, 5228, 1349, 2850, 909, 3238,
+        2184, 1930, 1939, 39117, 11523, 8209, 2757, 1671, 761, 6730, 6497, 1350, 1359,
+        8243, 612, 13389, 260, 5680, 402, 3386, 18994, 2225, 537, 5025, 333, 317
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 7418, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+};
+
+#define NUM_PARTIDOS_2015 13
+static const char *const NOMBRES_2015[] = {
+    "PP", "PSOE", "Podemos/IU", "Ciudadanos", "ERC", "Democràcia i Llibertat", "EH Bildu", "PNV", "BNG", "CCa", "MÉS", "Geroa Bai", "El Pi"
+};
+static const unsigned int VOTOS_2015[NUM_PARTIDOS_2015][NUM_PROVINCIAS_ESPANNA] = {
+    {
+        85241, 297083, 117635, 33683, 187568, 47072, 137640, 140640, 321980, 74560, 82037, 87924, 179319,
+        129216, 98474, 113451, 142101, 239303, 50736, 33884, 28410, 158693, 47365, 74353, 39747, 121984,
+        104077, 22360, 86446, 1210219, 224745, 293943, 102244, 86673, 42182, 145372, 197201, 67941, 89375,
+        138203, 36182, 275463, 20030, 45619, 28282, 149442, 442578, 121323, 48160, 161662, 14813, 12331
+    },
+    {
+        65205, 188711, 89434, 25331, 145113, 20254, 148493, 88635, 464588, 84893, 44640, 84758, 180895,
+        78460, 66590, 91959, 149851, 137734, 37019, 51764, 42096, 158027, 30685, 95637, 30183, 148511,
+        74128, 24668, 48772, 645645, 208896, 147883, 54856, 44726, 25698, 115521, 118988, 41973, 45593,
+        102892, 19769, 371142, 12331, 58922, 19938, 106988, 276188, 70879, 25985, 118936, 7627, 6905
+    },
+        {
+        41626, 235007, 50608, 55227, 185567, 15856, 59706, 123079, 768235, 189194, 46989, 41982, 169615,
+        78057, 84337, 46713, 106390, 177581, 17741, 109255, 54071, 109672, 29455, 51221, 28376, 65411,
+        65438, 30538, 39122, 946450, 185752, 133368, 95744, 34357, 18782, 151845, 159638, 35496, 32760,
+        110652, 16886, 270717, 10164, 77036, 15792, 66177, 466168, 68139, 21379, 137465, 5077, 3581
+    },
+        {
+        33755, 154397, 44494, 10512, 84464, 15971, 45350, 71551, 387061, 25148, 33558, 28406, 94962,
+        53371, 48328, 36477, 55812, 66784, 13049, 14608, 32762, 70845, 24603, 30776, 19789, 41398,
+        37902, 17897, 15441, 681167, 132586, 128570, 24969, 15174, 14814, 63385, 51453, 26812, 35242,
+        50257, 15665, 142574, 7872, 53152, 11427, 53199, 221896, 56347, 14608, 95130, 4392, 4366
+    },
+        {
+        0, 0, 0, 0, 0, 0, 0, 0, 414163, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 78030, 0, 0, 0, 0, 0,
+        0, 44317, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 65272, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 378723, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 83170, 0, 0, 0, 0, 0,
+        0, 48289, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 57071, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 21225, 0, 0, 0, 0, 0, 81704, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 81257, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 34939, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 28353, 0, 0, 0, 0, 0, 182604, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 91359, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 30618, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 7253, 0, 0, 0, 0, 6455, 0, 0, 26537, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 21788, 0, 0, 0,
+        60129, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 33877, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 30642, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 12910, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+};
+
+#define NUM_PARTIDOS_2011 19
+static const char *const NOMBRES_2011[] = {
+    "PP", "PSOE", "IU", "UPyD", "CiU", "ERC", "EH Bildu", "PNV", "BNG", "CCa", "Compromís", "Foro Asturias", "PRC", "Geroa Bai", "MÉS", "Caballas", "EQUO", "PA", "PxC"
+};
+static const unsigned int VOTOS_2011[NUM_PARTIDOS_2011][NUM_PROVINCIAS_ESPANNA] = {
+    {
+        127995, 489946, 180249, 46034, 223906, 65600, 207068, 217327, 547376, 113401, 116057, 132169, 291897,
+        183244, 156683, 164776, 209067, 343270, 69939, 51362, 49617, 237785, 71362, 115651, 58435, 183339,
+        152672, 37401, 121422, 1719709, 357578, 471851, 126516, 115796, 58759, 240897, 284079, 95124, 128887,
+        205221, 52173, 410046, 28063, 81977, 39993, 220474, 743604, 172671, 68228, 241074, 20968, 17828
+    },
+    {
+        69981, 239318, 93495, 39698, 185526, 24278, 153692, 126512, 727220, 136853, 59878, 92822, 203251,
+        88624, 87657, 95375, 170367, 182056, 41293, 78462, 65674, 185867, 36589, 106835, 40721, 165348,
+        100210, 39157, 61357, 878724, 227463, 154225, 72892, 57340, 33328, 123486, 156880, 54066, 56331,
+        107600, 24780, 442267, 16066, 90496, 25426, 112568, 370499, 94521, 35059, 158167, 6445, 6766
+    },
+    {
+        14324, 57677, 16445, 6917, 83755, 4803, 24344, 21668, 237327, 24205, 11892, 13422, 54262,
+        12608, 15692, 16116, 46066, 30557, 5968, 12595, 16777, 40360, 9036, 18532, 9937, 28059,
+        15598, 7487, 6603, 271209, 64969, 41896, 18251, 4757, 6259, 19971, 25834, 7995, 9256,
+        20152, 5237, 91519, 2385, 18561, 6103, 22373, 96417, 24223, 6161, 58904, 576, 0
+    },
+    {
+        11614, 49662, 12225, 4662, 24721, 8217, 14174, 18525, 33111, 10886, 16090, 8739, 29761,
+        12614, 12008, 13106, 17998, 8812, 4468, 5734, 1798, 26255, 9947, 9048, 5408, 13727,
+        13672, 1069, 2020, 347354, 40407, 45984, 6829, 1677, 4686, 13208, 7460, 10367, 13276,
+        11316, 6889, 58502, 2190, 3672, 2656, 19089, 84394, 23536, 4641, 32968, 1061, 992
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 710178, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 120156, 0, 0, 0, 0, 0,
+        0, 79511, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 105846, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+        {
+        0, 0, 0, 0, 0, 0, 0, 0, 169601, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 33000, 0, 0, 0, 0, 0,
+        0, 16529, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 25724, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 32439, 0, 0, 0, 0, 0, 122796, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 130055, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 49208, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 31931, 0, 0, 0, 0, 0, 208683, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 83703, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 77945, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 19811, 0, 0, 0, 0, 19054, 0, 0, 67227, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 53329, 0, 0, 0,
+        90552, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 27619, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 11890, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 85797, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 92828, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 6645, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        44010, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 42415, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 31417, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1712, 0
+    },
+    {
+        2077, 0, 2828, 3574, 4033, 725, 1801, 0, 0, 7387, 1938, 1695, 4345,
+        2482, 0, 1517, 3782, 4802, 802, 4390, 0, 3852, 1273, 2001, 1471, 2149,
+        2154, 0, 0, 65169, 5369, 4464, 3656, 1125, 0, 5414, 4132, 1626, 1648,
+        0, 981, 11313, 559, 0, 0, 2178, 0, 2161, 0, 3858, 0, 427
+    },
+    {
+        0, 0, 2659, 0, 0, 0, 0, 0, 0, 0, 0, 0, 19289,
+        0, 0, 0, 10453, 0, 0, 0, 0, 3942, 0, 4992, 0, 4920,
+        0, 0, 0, 0, 7442, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 23302, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 53142, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 2636, 0, 0, 0, 0, 0,
+        0, 1074, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 3097, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+};
+
+#define NUM_PARTIDOS_2008 18
+static const char *const NOMBRES_2008[] = {
+    "PP", "PSOE", "IU", "UPyD", "CiU", "ERC", "PNV", "BNG", "CCa", "Nueva Canarias", "Nafarroa Bai", "Aralar", "EA", "CHA", "PAR", "PA", "Partido Riojano", "Unitat per les Illes"
+};
+static const unsigned int VOTOS_2008[NUM_PARTIDOS_2008][NUM_PROVINCIAS_ESPANNA] = {
+    {
+        113609, 489831, 162531, 45276, 289305, 67274, 178634, 208246, 470677, 116110, 117613, 113819, 245830,
+        184853, 155549, 148363, 182307, 316688, 66282, 47858, 40722, 217874, 67668, 93984, 49748, 151340,
+        143897, 32129, 110312, 1737688, 328314, 469380, 133059, 114433, 58649, 201067, 268446, 93104, 127130,
+        148501, 53399, 339644, 27905, 66945, 34386, 201166, 770413, 172085, 68276, 199934, 20040, 15717
+    },
+    {
+        109682, 384156, 136887, 69479, 326477, 40249, 223749, 209451, 1309171, 233371, 94202, 142003, 328822,
+        161279, 140304, 145225, 246470, 304398, 60108, 127840, 131994, 264974, 54738, 149494, 62954, 230026,
+        166350, 79500, 102693, 1401785, 359046, 251822, 117920, 94315, 51426, 215560, 249086, 82032, 94474,
+        179622, 39023, 626558, 23868, 169246, 38617, 168649, 599954, 148878, 56793, 254479, 14716, 15420
+    },
+    {
+        8104, 21087, 8755, 7120, 49936, 2987, 13197, 13447, 155674, 27471, 6735, 7409, 30958,
+        8395, 6635, 8137, 34131, 11669, 3168, 15812, 10727, 26615, 4390, 13210, 3815, 19859,
+        7111, 5489, 2358, 164595, 38716, 22512, 11098, 1658, 3069, 5532, 9623, 3647, 4085,
+        6940, 2657, 58091, 1253, 11448, 2270, 11626, 46683, 11065, 3002, 15731, 244, 0
+    },
+        {
+        3078, 6614, 1820, 2019, 9485, 1628, 3293, 3107, 5179, 5997, 4922, 2073, 5572,
+        5094, 1790, 2546, 2797, 4468, 1011, 2620, 376, 5308, 2820, 2319, 1719, 1958,
+        2532, 199, 1168, 132095, 7327, 7172, 2608, 1101, 1510, 1827, 3373, 2405, 4083,
+        1750, 1631, 13467, 1106, 498, 388, 3775, 10890, 6858, 1234, 6621, 481, 367
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 547993, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 90836, 0, 0, 0, 0, 0,
+        0, 60995, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 79601, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 184558, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 44030, 0, 0, 0, 0, 0,
+        0, 27511, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 35433, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 31983, 0, 0, 0, 0, 0, 196242, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 77903, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 88830, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 26743, 0, 0, 0, 0, 26235, 0, 0, 70735, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 31103, 0, 0, 0,
+        143526, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 38024, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 62398, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+        {
+        0, 0, 0, 2917, 0, 0, 0, 0, 0, 9740, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 17332, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 5311, 0, 0, 0, 0, 0, 19605, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 25455, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3892, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 2029, 0, 0, 0, 0, 32281, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6665, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 7440, 0, 0, 0, 0, 25949, 0, 0
+    },
+    {
+        0, 0, 1772, 0, 0, 0, 0, 0, 0, 0, 0, 0, 16058,
+        0, 0, 0, 7972, 0, 0, 0, 0, 4747, 0, 4110, 0, 4637,
+        0, 0, 0, 0, 11177, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 18206, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2837, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 25454, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+};
+
+static const int COMUNIDAD_POR_PROVINCIA[NUM_PROVINCIAS_ESPANNA] = {
+    8,3,0,7,13,5,12,11,1,7,5,12,0,15,3,8,0,4,8,7,1,0,8,0,10,0,
+    5,1,4,2,0,9,14,4,5,6,4,16,5,6,5,0,5,1,10,8,3,5,5,10,17,18
+};
+
+static pais crearPaisDesdeDatosElectorales(const char *nombre, const char **nombres,
+                                           const int *escannos, int n) {
+    circunscripcion *circunscripciones = calloc(n, sizeof(circunscripcion));
+    pais p = {NULL, NULL, 0};
+    if (!circunscripciones) return p;
+    for (int i = 0; i < n; i++) {
+        circunscripciones[i].nombre = (string)nombres[i];
+        circunscripciones[i].numEscannos = escannos[i];
+    }
+    p = crearPais((string)nombre, circunscripciones, n);
+    free(circunscripciones);
+    return p;
+}
+
+static pais crearEspannaAutonomica(int tipoReparto) {
+    static const char *nombres[] = {
+        "Andalucía", "Cataluña", "Madrid", "Comunidad Valenciana", "Galicia",
+        "Castilla y León", "Canarias", "País Vasco", "Castilla-La Mancha", "Murcia",
+        "Aragón", "Baleares", "Extremadura", "Asturias", "Navarra", "Cantabria",
+        "La Rioja", "Ceuta", "Melilla"
+    };
+    static const int actuales[] = {61,48,37,33,23,31,15,18,21,10,13,8,9,7,5,5,4,1,1};
+    static const int poblacionalCon3Fijos[] = {47,44,39,31,17,15,14,14,14,11,10,9,8,8,6,6,5,1,1};
+    static const int poblacional[] = {50,47,41,33,18,16,15,15,14,10,9,8,7,6,4,3,2,1,1};
+    static const int poblacionalReducida[] = {44,42,38,30,16,15,14,14,13,10,9,8,7,7,6,5,4,1,1};
+    const int *escannos = actuales;
+    if (tipoReparto == 1) escannos = poblacionalCon3Fijos;
+    else if (tipoReparto == 2) escannos = poblacional;
+    else if (tipoReparto == 3) escannos = poblacionalReducida;
+    return crearPaisDesdeDatosElectorales("España", nombres, escannos, 19);
+}
+
+static pais crearEspannaProvincial(void) {
+    static const char *nombres[] = {
+        "Albacete","Alicante","Almería","Álava","Asturias","Ávila","Badajoz","Baleares",
+        "Barcelona","Bizkaia","Burgos","Cáceres","Cádiz","Cantabria","Castellón","Ciudad Real",
+        "Córdoba","A Coruña","Cuenca","Gipuzkoa","Girona","Granada","Guadalajara","Huelva",
+        "Huesca","Jaén","León","Lleida","Lugo","Madrid","Málaga","Murcia","Navarra","Ourense",
+        "Palencia","Las Palmas","Pontevedra","La Rioja","Salamanca","Santa Cruz de Tenerife",
+        "Segovia","Sevilla","Soria","Tarragona","Teruel","Toledo","Valencia","Valladolid",
+        "Zamora","Zaragoza","Ceuta","Melilla"
+    };
+    static const int escannos[] = {
+        4,12,6,4,7,3,5,8,32,8,4,4,9,5,5,5,6,8,3,6,6,7,3,5,3,5,4,4,4,37,11,
+        10,5,4,3,8,7,4,4,7,3,12,2,6,3,6,16,5,3,7,1,1
+    };
+    return crearPaisDesdeDatosElectorales("España", nombres, escannos, 52);
+}
+
+sistemaElectoral crearPaisEspanna(void) {
+    const char *opciones[] = {
+        "autonomicas-actuales", "autonomicas-poblacionales-con-3-fijos",
+        "autonomicas-poblacionales", "autonomicas-poblacionales-reducidas", "provinciales", "unica"
+    };
+    string opcion = elegirOpcion("Circunscripciones de España", opciones, 6);
+    pais p;
+    if (strcasecmp(opcion, "autonomicas-actuales") == 0) p = crearEspannaAutonomica(0);
+    else if (strcasecmp(opcion, "autonomicas-poblacionales-con-3-fijos") == 0) p = crearEspannaAutonomica(1);
+    else if (strcasecmp(opcion, "autonomicas-poblacionales") == 0) p = crearEspannaAutonomica(2);
+    else if (strcasecmp(opcion, "autonomicas-poblacionales-reducidas") == 0) p = crearEspannaAutonomica(3);
+    else if (strcasecmp(opcion, "provinciales") == 0) p = crearEspannaProvincial();
+    else {
+        const char *nombre[] = {"España"};
+        const int escannos[] = {350};
+        p = crearPaisDesdeDatosElectorales("España", nombre, escannos, 1);
+    }
+    int total = 0;
+    for (int i = 0; i < p.numCircunscripciones; i++) total += p.circunscripciones[i].numEscannos;
+    if (strcasecmp(opcion, "autonomicas-poblacionales-reducidas") == 0) total = 299;
+    sistemaCalculoEscannos calculo = preguntarCalculoElectoral();
+    double umbralCirc = leerPorcentajeElectoral("Umbral porcentual de la circunscripción: ");
+    double umbralNac = leerPorcentajeElectoral("Umbral porcentual nacional: ");
+    sistemaElectoral sistema = crearSistemaElectoral(p, total, umbralCirc, umbralNac, calculo);
+    liberarSistemaCalculoEscannos(&calculo);
+    liberarPais(&p);
+    return sistema;
+}
+
+sistemaElectoral creaPaisEspanna(void) {
+    return crearPaisEspanna();
+}
+
+static boolean obtenerDatosEleccionEspanna(
+    const char *eleccion, const char *const **nombres, int *numPartidos,
+    const unsigned int (**votos)[NUM_PROVINCIAS_ESPANNA]) {
+    if (!eleccion || !nombres || !numPartidos || !votos) return FALSE;
+    *nombres = NULL;
+    *numPartidos = 0;
+    *votos = NULL;
+    if (strcasecmp(eleccion, "estimacion") == 0 || strcasecmp(eleccion, "estimacion-actual") == 0) {
+        *nombres = NOMBRES_ESTIMACION;
+        *numPartidos = NUM_PARTIDOS_ESTIMACION;
+        *votos = VOTOS_ESTIMACION;
+    } else if (strcasecmp(eleccion, "2023") == 0) {
+        *nombres = NOMBRES_2023; *numPartidos = NUM_PARTIDOS_2023; *votos = VOTOS_2023;
+    } else if (strcasecmp(eleccion, "noviembre-2019") == 0 || strcasecmp(eleccion, "2019-11") == 0) {
+        *nombres = NOMBRES_2019_11; *numPartidos = NUM_PARTIDOS_2019_11; *votos = VOTOS_2019_11;
+    } else if (strcasecmp(eleccion, "abril-2019") == 0 || strcasecmp(eleccion, "2019-04") == 0) {
+        *nombres = NOMBRES_2019_04; *numPartidos = NUM_PARTIDOS_2019_04; *votos = VOTOS_2019_04;
+    } else if (strcasecmp(eleccion, "2016") == 0) {
+        *nombres = NOMBRES_2016; *numPartidos = NUM_PARTIDOS_2016; *votos = VOTOS_2016;
+    } else if (strcasecmp(eleccion, "2015") == 0) {
+        *nombres = NOMBRES_2015; *numPartidos = NUM_PARTIDOS_2015; *votos = VOTOS_2015;
+    } else if (strcasecmp(eleccion, "2011") == 0) {
+        *nombres = NOMBRES_2011; *numPartidos = NUM_PARTIDOS_2011; *votos = VOTOS_2011;
+    } else if (strcasecmp(eleccion, "2008") == 0) {
+        *nombres = NOMBRES_2008; *numPartidos = NUM_PARTIDOS_2008; *votos = VOTOS_2008;
+    } else return FALSE;
+    return TRUE;
+}
+
+partidosPoliticos crearPartidosEleccionEspanna(string eleccion) {
+    const char *const *nombres;
+    const unsigned int (*votos)[NUM_PROVINCIAS_ESPANNA];
+    int numPartidos;
+    partidosPoliticos vacio = {NULL, 0};
+    if (obtenerDatosEleccionEspanna(eleccion, &nombres, &numPartidos, &votos) != TRUE)
+        return vacio;
+    (void)votos;
+    return crearPartidosPoliticos((const string *)nombres, numPartidos);
+}
+
+partidosPoliticos crearPartidosPilotoEspanna(void) {
+    return crearPartidosEleccionEspanna("estimacion");
+}
+
+static int indiceProvinciaElectoral(const char *nombre) {
+    static const char *provincias[NUM_PROVINCIAS_ESPANNA] = {
+        "Albacete","Alicante","Almería","Álava","Asturias","Ávila","Badajoz","Baleares",
+        "Barcelona","Bizkaia","Burgos","Cáceres","Cádiz","Cantabria","Castellón","Ciudad Real",
+        "Córdoba","A Coruña","Cuenca","Gipuzkoa","Girona","Granada","Guadalajara","Huelva",
+        "Huesca","Jaén","León","Lleida","Lugo","Madrid","Málaga","Murcia","Navarra","Ourense",
+        "Palencia","Las Palmas","Pontevedra","La Rioja","Salamanca","Santa Cruz de Tenerife",
+        "Segovia","Sevilla","Soria","Tarragona","Teruel","Toledo","Valencia","Valladolid",
+        "Zamora","Zaragoza","Ceuta","Melilla"
+    };
+    if (!nombre) return -1;
+    for (int i = 0; i < NUM_PROVINCIAS_ESPANNA; i++)
+        if (strcmp(nombre, provincias[i]) == 0) return i;
+    if (strcmp(nombre, "Araba/Álava") == 0) return 3;
+    if (strcmp(nombre, "Alicante/Alacant") == 0) return 1;
+    if (strcmp(nombre, "Balears, Illes") == 0 || strcmp(nombre, "Illes Balears") == 0) return 7;
+    if (strcmp(nombre, "Valencia/València") == 0) return 46;
+    return -1;
+}
+
+static int indiceComunidadElectoral(const char *nombre) {
+    static const char *comunidades[] = {
+        "Andalucía","Cataluña","Madrid","Comunidad Valenciana","Galicia","Castilla y León",
+        "Canarias","País Vasco","Castilla-La Mancha","Murcia","Aragón","Baleares",
+        "Extremadura","Asturias","Navarra","Cantabria","La Rioja","Ceuta","Melilla"
+    };
+    if (!nombre) return -1;
+    for (int i = 0; i < 19; i++) if (strcmp(nombre, comunidades[i]) == 0) return i;
+    if (strcmp(nombre, "CyL") == 0) return 5;
+    if (strcmp(nombre, "Castilla La-Mancha") == 0 || strcmp(nombre, "La Mancha") == 0) return 8;
+    if (strcmp(nombre, "Com. Valenciana") == 0) return 3;
+    return -1;
+}
+
+static boolean provinciaPerteneceCircunscripcion(const char *nombre, int provincia) {
+    int indiceProvincia = indiceProvinciaElectoral(nombre);
+    if (indiceProvincia >= 0) return indiceProvincia == provincia ? TRUE : FALSE;
+    if (strcmp(nombre, "España") == 0) return TRUE;
+    int comunidad = indiceComunidadElectoral(nombre);
+    return comunidad >= 0 && COMUNIDAD_POR_PROVINCIA[provincia] == comunidad ? TRUE : FALSE;
+}
+
+matrizVotos crearVotosEleccionEspanna(const pais *p, string eleccion) {
+    const char *const *nombres;
+    const unsigned int (*votos)[NUM_PROVINCIAS_ESPANNA];
+    int numPartidos;
+    matrizVotos resultado = {NULL, 0, 0, FALSE};
+    if (!p || p->numCircunscripciones <= 0 ||
+        obtenerDatosEleccionEspanna(eleccion, &nombres, &numPartidos, &votos) != TRUE)
+        return resultado;
+    (void)nombres;
+    resultado = crearMatrizVotos(numPartidos, p->numCircunscripciones, FALSE);
+    if (!resultado.votos) return resultado;
+
+    for (int c = 0; c < p->numCircunscripciones; c++) {
+        const char *nombreCirc = p->circunscripciones[c].nombre;
+        for (int partido = 0; partido < numPartidos; partido++)
+            for (int provincia = 0; provincia < NUM_PROVINCIAS_ESPANNA; provincia++)
+                if (provinciaPerteneceCircunscripcion(nombreCirc, provincia) == TRUE)
+                    resultado.votos[partido][c] += votos[partido][provincia];
+    }
+    return resultado;
+}
+
+matrizVotos crearVotosPilotoEspanna(const pais *p) {
+    return crearVotosEleccionEspanna(p, "estimacion");
+}

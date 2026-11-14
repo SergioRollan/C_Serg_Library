@@ -2,9 +2,9 @@
 /*****************************************************************************************************************/
 /********************************** BIBLIOTECA DE FUNCIONES DE C, DECLARACIONES **********************************/
 /**********************************     AUTOR: SERGIO JUAN ROLLÁN MORALEJO      **********************************/
-/**********************************              VERSIÓN NO: 4.0                **********************************/
+/**********************************              VERSIÓN NO: 5.0                **********************************/
 /**********************************      FECHA DE PUBLICACIÓN: 03-07-2022       **********************************/
-/**********************************     FECHA DE ACTUALIZACIÓN: 14-06-2026      **********************************/
+/**********************************     FECHA DE ACTUALIZACIÓN: 14-11-2026      **********************************/
 /*****************************************************************************************************************/
 /*****************************************************************************************************************/
 
@@ -538,6 +538,50 @@ typedef struct {
 	int cantidad;
 	int valor;            // REQ_CARTAS_DE_VALOR: valor de carta; REQ_SUPERIORES_MIN: umbral
 } requisitoMano;
+////////////////////////////////////////////////
+
+
+//////////////////////////////////////////////// calculadora electoral
+typedef struct{
+	string nombre;
+	int numEscannos;
+}circunscripcion;
+typedef struct{
+	string nombre;
+	circunscripcion *circunscripciones;
+	int numCircunscripciones;
+}pais;
+typedef struct{
+	boolean aplicaCuota;
+	boolean acumulaRestosNacionales;
+	int minimoEscannosAcumulacion;
+	double *divisores;
+	int numDivisores;
+	double incrementoUltimoDivisor;
+	double *divisoresNacionales;
+	int numDivisoresNacionales;
+	double incrementoUltimoDivisorNacional;
+}sistemaCalculoEscannos;
+typedef struct{
+	pais pais;
+	int escannosTotales;
+	double umbralCircunscripcion;
+	double umbralNacional;
+	sistemaCalculoEscannos calculo;
+}sistemaElectoral;
+typedef struct{
+	string nombre;
+}partidoPolitico;
+typedef struct{
+	partidoPolitico *partidos;
+	int numPartidos;
+}partidosPoliticos;
+typedef struct{
+	double **votos;
+	int filas;
+	int columnas;
+	boolean sonPorcentajes;
+}matrizVotos;
 ////////////////////////////////////////////////
 
 
@@ -1215,5 +1259,43 @@ double probTriosEnMano(barajaConfig b, int cartasMano, int triosObjetivo, long i
 double probCuartetosEnMano(barajaConfig b, int cartasMano, int cuartetosObjetivo, long iteraciones);
 double probCartasSuperioresEnMano(barajaConfig b, int cartasMano, int valorUmbral, int cuantasMin, long iteraciones);
 double probCartasSuperioresExacta(barajaConfig b, int cartasMano, int valorUmbral, int cuantasMin);
+
+
+// calculadora electoral: constructores y liberación
+pais crearPais(string nombre, const circunscripcion *circunscripciones, int numCircunscripciones);
+pais crearPaisPorTeclado(void);
+void liberarPais(pais *p);
+sistemaCalculoEscannos crearSistemaCalculoEscannos(boolean aplicaCuota, boolean acumulaRestosNacionales,
+                                                    const double *divisores, int numDivisores,
+                                                    double incrementoUltimoDivisor);
+void establecerMinimoEscannosAcumulacion(sistemaCalculoEscannos *calculo, int minimoEscannos);
+void establecerDivisoresNacionales(sistemaCalculoEscannos *calculo, const double *divisores,
+                                   int numDivisores, double incrementoUltimoDivisor);
+void liberarSistemaCalculoEscannos(sistemaCalculoEscannos *calculo);
+sistemaElectoral crearSistemaElectoral(pais p, int escannosTotales, double umbralCircunscripcion,
+                                       double umbralNacional, sistemaCalculoEscannos calculo);
+sistemaElectoral crearSistemaElectoralPorTeclado(pais p);
+sistemaElectoral creaPaisEspanna(void);
+sistemaElectoral crearPaisEspanna(void);
+void liberarSistemaElectoral(sistemaElectoral *sistema);
+partidosPoliticos crearPartidosPoliticos(const string *nombres, int numPartidos);
+partidosPoliticos crearPartidosPorTeclado(void);
+partidosPoliticos crearPartidosPilotoEspanna(void);
+partidosPoliticos crearPartidosEleccionEspanna(string eleccion);
+void liberarPartidosPoliticos(partidosPoliticos *partidos);
+matrizVotos crearMatrizVotos(int numPartidos, int numCircunscripciones, boolean sonPorcentajes);
+matrizVotos crearMatrizVotosPorTeclado(const pais *p, const partidosPoliticos *partidos,
+                                       boolean sonPorcentajes);
+matrizVotos crearVotosPilotoEspanna(const pais *p);
+matrizVotos crearVotosEleccionEspanna(const pais *p, string eleccion);
+void liberarMatrizVotos(matrizVotos *votos);
+
+// calculadora electoral: reparto y presentación
+tipoMatriz calcularEscannos(const sistemaElectoral *sistema, const partidosPoliticos *partidos,
+                            const matrizVotos *votos, boolean detallado);
+void mostrarRepartoEscannos(const sistemaElectoral *sistema, const partidosPoliticos *partidos,
+                            tipoMatriz reparto);
+void liberarRepartoEscannos(tipoMatriz *reparto);
+void calculadoraElectoral(void);
 
 #endif

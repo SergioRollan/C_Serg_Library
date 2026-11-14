@@ -4,9 +4,10 @@ BIBLIOTECA DE FUNCIONES DE C
 
 AUTOR: SERGIO JUAN ROLLÁN MORALEJO
 
-VERSIÓN NO: 4.0
+VERSIÓN NO: 5.0
 
-FECHA DE FINALIZACIÓN: 14-06-2026
+FECHA DE PRIMERA PUBLICACIÓN: 03-Jul-2022 
+FECHA DE ÚLTIMA ACTUALIZACIÓN: 14-Nov-2026
 
 Objetivo de la biblioteca: reducir lo máximo posible el número de ".h" que se incluyan en todos los proyectos de C del usuario, a lo largo de aproximadamente 10000 lineas de código de funciones útiles y reutilizables. Se incluirá en los códigos fuente escribiendo al principio del documento la línea '#include "sergioteca.h"'.
 
@@ -41,6 +42,7 @@ Sus aportaciones a la abstracción, legibilidad, portabilidad y comodidad del le
 - [CAPÍTULO 25: POLINOMIOS](#capítulo-25-polinomios)
 - [CAPÍTULO 26: FUNCIONES MATEMÁTICAS f(x)](#capítulo-26-funciones-matemáticas-fx)
 - [CAPÍTULO 27: COMBINATORIA](#capítulo-27-combinatoria)
+- [CAPÍTULO 28: CALCULADORA ELECTORAL](#capítulo-28-calculadora-electoral)
 
 ---
 
@@ -1968,3 +1970,134 @@ printf("P(4) = %ld\n", permutaciones(4));             // 24
 int ms[] = {2, 2, 1};
 printf("P(5;2,2,1) = %ld\n", permutacionesConRepeticion(5, ms, 3)); // 30
 ```
+
+<a name="capítulo-28-calculadora-electoral"></a>
+
+## -------------- CAPÍTULO 28: CALCULADORA ELECTORAL --------------
+
+La biblioteca incluye un sistema electoral configurable para repartir escaños entre partidos en una o varias circunscripciones. Admite barreras electorales territoriales y nacionales, métodos de divisores, cuota Hare, restos repartidos dentro de cada circunscripción o acumulados a nivel nacional y escaños nacionales adicionales.
+
+### Estructuras de datos
+
+- **circunscripcion**: Guarda `nombre` y `numEscannos`.
+- **pais**: Contiene el nombre del país, un array dinámico de `circunscripciones`.
+- **sistemaCalculoEscannos**:
+  - `aplicaCuota`: Activa la asignación proporcional inicial por cuota Hare.
+  - `acumulaRestosNacionales`: Si hay cuota, acumula los votos sobrantes y los escaños pendientes para repartirlos al final a nivel nacional.
+  - `minimoEscannosAcumulacion`: Número mínimo de escaños que debe tener una circunscripción para enviar sus restos al reparto nacional. Con `0`, se acumulan los de todas.
+  - `divisores`, `numDivisores` e `incrementoUltimoDivisor`: Serie usada en los repartos locales. Por ejemplo, {{1, 2, 4}, 3, 4} significa {1, 2, 4, 8, 12, 16, 20, etc}.
+  - `divisoresNacionales`, `numDivisoresNacionales` e `incrementoUltimoDivisorNacional`: Serie independiente usada en el reparto nacional, si procede.
+- **sistemaElectoral**: Agrupa el `pais`, los escaños totales, los umbrales porcentuales de circunscripción y nacionales y el `sistemaCalculoEscannos`.
+- **partidoPolitico** y **partidosPoliticos**: Representan un partido y un array dinámico de partidos.
+- **matrizVotos**: Matriz dinámica de `double` cuyas filas son partidos y cuyas columnas son circunscripciones. `sonPorcentajes` indica si contiene porcentajes o cantidades absolutas de votos.
+
+Todos los constructores realizan copias de los nombres, arrays y divisores recibidos. Por tanto, cada objeto debe liberarse con su función `liberar...`.
+
+### Métodos de divisores incluidos
+
+La función interactiva permite elegir:
+
+- **D'Hondt**: Divisores `1, 2, 3, 4...`.
+- **Sainte-Laguë**: Divisores `1, 3, 5, 7...`.
+- **Sistema Rollán**: Divisores `1, 2, 4, 6, 8, 10, 13, 16, 19...`.
+- **Hare**: Primero asigna `trunc(votosPartido / cuota)` escaños, siendo `cuota = votosTotalesCircunscripcion / escañosCircunscripcion`. Los escaños restantes usan D'Hondt, Sainte-Laguë o Rollán, según elija el usuario.
+
+Los empates de cociente se resuelven a favor del partido con más votos base y, si el empate continúa, del partido situado antes en `partidosPoliticos`.
+
+### Cuota y votos sobrantes
+
+Con cuota Hare, solo participan los partidos que superan simultáneamente el umbral nacional y el de la circunscripción:
+
+```text
+escañosDirectos = trunc(votosPartido / cuota)
+votosSobrantes  = votosPartido - escañosDirectos * cuota
+```
+
+Si `acumulaRestosNacionales` vale `FALSE`, los escaños todavía vacantes se reparten inmediatamente en la circunscripción usando sus votos sobrantes. Si vale `TRUE`, se acumulan los restos y vacantes de las circunscripciones que alcancen `minimoEscannosAcumulacion`; las más pequeñas terminan su reparto localmente. El reparto nacional incluye además la diferencia positiva entre `sistemaElectoral.escannosTotales` y la suma de escaños territoriales.
+
+Sin cuota, cada circunscripción aplica directamente los divisores a los votos admitidos. Los escaños adicionales que no pertenezcan a ninguna circunscripción se reparten por voto nacional.
+
+### Constructores y liberación
+
+- **pais crearPais(string nombre, const circunscripcion \*circunscripciones, int numCircunscripciones)**: Crea una copia propietaria del país.
+- **pais crearPaisPorTeclado(void)**: Pregunta el nombre, las circunscripciones y sus escaños.
+- **sistemaCalculoEscannos crearSistemaCalculoEscannos(...)**: Declara cualquier serie progresiva de divisores.
+- **void establecerMinimoEscannosAcumulacion(...)**: Limita la acumulación nacional a circunscripciones con al menos el número de escaños indicado.
+- **void establecerDivisoresNacionales(...)**: Sustituye exclusivamente los divisores del reparto nacional. Al crear el sistema, estos son inicialmente iguales a los locales.
+- **sistemaElectoral crearSistemaElectoral(...)**: Crea programáticamente un sistema completo.
+- **sistemaElectoral crearSistemaElectoralPorTeclado(pais p)**: Pregunta el total de escaños, método y umbrales para un país ya creado.
+- **sistemaElectoral creaPaisEspanna(void)** / **crearPaisEspanna(void)**: Configurador interactivo de España.
+- **partidosPoliticos crearPartidosPoliticos(...)** / **crearPartidosPorTeclado(void)**: Creación programática o interactiva de candidaturas.
+- **matrizVotos crearMatrizVotos(...)** / **crearMatrizVotosPorTeclado(...)**: Creación vacía o lectura interactiva de votos.
+- **void liberarPais / liberarSistemaCalculoEscannos / liberarSistemaElectoral / liberarPartidosPoliticos / liberarMatrizVotos(...)**: Liberación de memoria.
+
+`creaPaisEspanna` ofrece seis mapas:
+
+- Circunscripciones autonómicas con los 350 escaños provinciales vigentes sumados por autonomía.
+- Circunscripciones autonómicas con reparto poblacional de 300 escaños y 3 escaños fijos por comunidad, salvo Ceuta y Melilla.
+- Circunscripciones autonómicas con reparto poblacional puro de 300 escaños.
+- Circunscripciones autonómicas con reparto poblacional reducido: 284 escaños territoriales y 15 nacionales, 299 en total.
+- Las 52 circunscripciones provinciales vigentes, con un total de 350 escaños.
+- Circunscripción única de 350 escaños.
+
+La distribución provincial corresponde a la convocatoria de las elecciones generales de 2023. En particular, Badajoz tiene 5 escaños y Valencia 16.
+
+### Porcentajes electorales incluidos
+
+- **partidosPoliticos crearPartidosPilotoEspanna(void)**: Crea PP, PSOE, VOX, Frente Amplio, Podemos, SALF, ERC, JxCat, EH Bildu, PNV, Adelante Andalucía, BNG y CCa.
+- **matrizVotos crearVotosPilotoEspanna(const pais \*p)**: Carga la estimación actual.
+- **partidosPoliticos crearPartidosEleccionEspanna(string eleccion)**: Crea las candidaturas del conjunto solicitado.
+- **matrizVotos crearVotosEleccionEspanna(const pais \*p, string eleccion)**: Calcula los porcentajes correspondientes al mapa territorial recibido.
+
+Los identificadores disponibles son `estimacion`, `2023`, `noviembre-2019`, `abril-2019`, `2016`, `2015`, `2011` y `2008`. La calculadora los presenta en un selector. Los conjuntos guardan únicamente votos absolutos de las 52 provincias a partir de los resultados definitivos del Congreso publicados por el Ministerio del Interior; se incluyen las candidaturas que alcanzaron al menos un 1,5 % en alguna comunidad.
+
+En un mapa provincial se usan los votos de la provincia. En uno autonómico se suman los votos de todas sus provincias y en circunscripción única se agregan las 52 provincias. Los porcentajes se calculan después sobre la suma de todos los partidos incluidos. La estimación actual no dispone de desglose provincial observado, por lo que sus cantidades provinciales son una proyección calculada una sola vez a partir de la participación de 2023.
+
+Estas funciones son facilidades opcionales específicas de España. El resto de la calculadora continúa aceptando cualquier `pais`, conjunto de partidos y `matrizVotos`, incluidos países ficticios y datos introducidos manualmente.
+
+Cuando `sonPorcentajes` vale `TRUE`, cada circunscripción conserva una base de 100 aunque los partidos declarados sumen menos. De esta forma, el porcentaje de candidaturas no incluidas no se redistribuye artificialmente.
+
+### Cálculo y presentación
+
+- **tipoMatriz calcularEscannos(const sistemaElectoral \*sistema, const partidosPoliticos \*partidos, const matrizVotos \*votos, boolean detallado)**: Devuelve una matriz de enteros. Las filas son partidos, las primeras columnas son circunscripciones y la última columna contiene el reparto nacional de restos o escaños adicionales.
+- **void mostrarRepartoEscannos(...)**: Muestra los escaños de cada partido por circunscripción, el reparto nacional y los totales.
+- **void liberarRepartoEscannos(tipoMatriz \*reparto)**: Libera la matriz devuelta.
+- **void calculadoraElectoral(void)**: Ejecuta el flujo interactivo completo y permite elegir entre una traza escaño a escaño o solo el resumen.
+
+La traza detallada muestra, para cada partido y circunscripción, sus votos, porcentaje, cuota proporcional, escaños directos, resto y acumulado nacional progresivo. Cada fase por divisores enumera además el orden de adjudicación y el total que lleva el partido ganador, por ejemplo `3- PP :2`. A continuación muestra los dos escaños siguientes que no llegan a asignarse, marcados con `[FUERA]`.
+
+Un partido debe alcanzar los dos umbrales para participar en una circunscripción. Para el umbral nacional se suman sus votos en todas las circunscripciones. Con cantidades absolutas, como las de los conjuntos españoles predefinidos, el porcentaje se calcula sobre la suma de los votos introducidos.
+
+### Ejemplo de uso
+
+```c
+circunscripcion circ[] = {
+    {"Norte", 6},
+    {"Sur", 4}
+};
+string nombres[] = {"Partido A", "Partido B", "Partido C"};
+double divisores[] = {1.0}; /* D'Hondt: después suma 1 indefinidamente */
+
+pais p = crearPais("Ejemplo", circ, 2);
+sistemaCalculoEscannos calculo =
+    crearSistemaCalculoEscannos(FALSE, FALSE, divisores, 1, 1.0);
+sistemaElectoral sistema = crearSistemaElectoral(p, 12, 3.0, 2.0, calculo);
+partidosPoliticos partidos = crearPartidosPoliticos(nombres, 3);
+matrizVotos votos = crearMatrizVotos(3, 2, FALSE);
+
+votos.votos[0][0] = 50000; votos.votos[0][1] = 25000;
+votos.votos[1][0] = 35000; votos.votos[1][1] = 30000;
+votos.votos[2][0] = 15000; votos.votos[2][1] = 10000;
+
+tipoMatriz reparto = calcularEscannos(&sistema, &partidos, &votos, TRUE);
+mostrarRepartoEscannos(&sistema, &partidos, reparto);
+
+liberarRepartoEscannos(&reparto);
+liberarMatrizVotos(&votos);
+liberarPartidosPoliticos(&partidos);
+liberarSistemaElectoral(&sistema);
+liberarSistemaCalculoEscannos(&calculo);
+liberarPais(&p);
+```
+
+En el ejemplo hay 10 escaños territoriales y 12 totales. Los dos restantes se reparten en la última columna de la matriz usando los votos sobrantes nacionales.
