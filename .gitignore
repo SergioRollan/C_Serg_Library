@@ -1,6 +1,5 @@
 programa.exe
-prueba.exe
-prueba.c 
+prueba*
 .gitignore
 .vscode
 .vscode/

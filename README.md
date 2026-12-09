@@ -4,10 +4,10 @@ BIBLIOTECA DE FUNCIONES DE C
 
 AUTOR: SERGIO JUAN ROLLÁN MORALEJO
 
-VERSIÓN NO: 5.0
+VERSIÓN NO: 5.1
 
 FECHA DE PRIMERA PUBLICACIÓN: 03-Jul-2022 
-FECHA DE ÚLTIMA ACTUALIZACIÓN: 14-Nov-2026
+FECHA DE ÚLTIMA ACTUALIZACIÓN: 09-Dic-2026
 
 Objetivo de la biblioteca: reducir lo máximo posible el número de ".h" que se incluyan en todos los proyectos de C del usuario, a lo largo de aproximadamente 10000 lineas de código de funciones útiles y reutilizables. Se incluirá en los códigos fuente escribiendo al principio del documento la línea '#include "sergioteca.h"'.
 
@@ -1995,6 +1995,8 @@ Todos los constructores realizan copias de los nombres, arrays y divisores recib
 
 ### Métodos de divisores incluidos
 
+Un primer divisor `0` no divide: el cociente de ese escaño es infinito y gana a cualquier cociente finito. Entre cocientes infinitos gana quien tiene más votos.
+
 La función interactiva permite elegir:
 
 - **D'Hondt**: Divisores `1, 2, 3, 4...`.
@@ -2042,16 +2044,16 @@ Sin cuota, cada circunscripción aplica directamente los divisores a los votos a
 
 La distribución provincial corresponde a la convocatoria de las elecciones generales de 2023. En particular, Badajoz tiene 5 escaños y Valencia 16.
 
-### Porcentajes electorales incluidos
+### Conjuntos electorales incluidos
 
-- **partidosPoliticos crearPartidosPilotoEspanna(void)**: Crea PP, PSOE, VOX, Frente Amplio, Podemos, SALF, ERC, JxCat, EH Bildu, PNV, Adelante Andalucía, BNG y CCa.
-- **matrizVotos crearVotosPilotoEspanna(const pais \*p)**: Carga la estimación actual.
+- **partidosPoliticos crearPartidosPilotoEspanna(void)**: Crea las candidaturas del 29 de noviembre de 2026.
+- **matrizVotos crearVotosPilotoEspanna(const pais \*p)**: Carga los votos provinciales de 2026.
 - **partidosPoliticos crearPartidosEleccionEspanna(string eleccion)**: Crea las candidaturas del conjunto solicitado.
-- **matrizVotos crearVotosEleccionEspanna(const pais \*p, string eleccion)**: Calcula los porcentajes correspondientes al mapa territorial recibido.
+- **matrizVotos crearVotosEleccionEspanna(const pais \*p, string eleccion)**: Suma los votos provinciales que corresponden al mapa territorial recibido.
 
-Los identificadores disponibles son `estimacion`, `2023`, `noviembre-2019`, `abril-2019`, `2016`, `2015`, `2011` y `2008`. La calculadora los presenta en un selector. Los conjuntos guardan únicamente votos absolutos de las 52 provincias a partir de los resultados definitivos del Congreso publicados por el Ministerio del Interior; se incluyen las candidaturas que alcanzaron al menos un 1,5 % en alguna comunidad.
+Los identificadores disponibles son `2026`, `2023`, `noviembre-2019`, `abril-2019`, `2016`, `2015`, `2011` y `2008`. La calculadora los presenta en un selector. Los conjuntos guardan únicamente votos absolutos de las 52 provincias. Son resultados definitivos del Congreso publicados por el Ministerio del Interior. Entran las candidaturas que alcanzaron al menos un 1,5 % en alguna provincia.
 
-En un mapa provincial se usan los votos de la provincia. En uno autonómico se suman los votos de todas sus provincias y en circunscripción única se agregan las 52 provincias. Los porcentajes se calculan después sobre la suma de todos los partidos incluidos. La estimación actual no dispone de desglose provincial observado, por lo que sus cantidades provinciales son una proyección calculada una sola vez a partir de la participación de 2023.
+En un mapa provincial se usan los votos de la provincia. En uno autonómico se suman los votos de todas sus provincias y en circunscripción única se agregan las 52 provincias. Los porcentajes se calculan después sobre la suma de todos los partidos incluidos.
 
 Estas funciones son facilidades opcionales específicas de España. El resto de la calculadora continúa aceptando cualquier `pais`, conjunto de partidos y `matrizVotos`, incluidos países ficticios y datos introducidos manualmente.
 

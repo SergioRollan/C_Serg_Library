@@ -2,9 +2,9 @@
 /*****************************************************************************************************************/
 /********************************** BIBLIOTECA DE FUNCIONES DE C, CÓDIGO FUENTE **********************************/
 /**********************************     AUTOR: SERGIO JUAN ROLLÁN MORALEJO      **********************************/
-/**********************************              VERSIÓN NO: 4.0                **********************************/
+/**********************************              VERSIÓN NO: 5.1                **********************************/
 /**********************************      FECHA DE PUBLICACIÓN: 03-07-2022       **********************************/
-/**********************************     FECHA DE ACTUALIZACIÓN: 14-06-2026      **********************************/
+/**********************************     FECHA DE ACTUALIZACIÓN: 09-12-2026      **********************************/
 /*****************************************************************************************************************/
 /*****************************************************************************************************************/
 #include "sergioteca.h"
@@ -10719,8 +10719,10 @@ pais crearPaisPorTeclado(void) {
 static boolean divisoresElectoralesValidos(const double *divisores, int numDivisores,
                                            double incrementoUltimoDivisor) {
     if (!divisores || numDivisores <= 0 || incrementoUltimoDivisor <= 0.0) return FALSE;
-    for (int i = 0; i < numDivisores; i++)
+    for (int i = 0; i < numDivisores; i++) {
+        if (i == 0 && divisores[i] == 0.0) continue;
         if (divisores[i] <= 0.0 || (i > 0 && divisores[i] <= divisores[i - 1])) return FALSE;
+    }
     return TRUE;
 }
 
@@ -11038,9 +11040,19 @@ static int elegirPartidoDivisorElectoral(const double *bases, const boolean *adm
     for (int i = 0; i < numPartidos; i++) {
         if (admitidos[i] != TRUE || bases[i] <= EPS_ELECTORAL) continue;
         double divisorActual = divisorElectoral(calculo, asignados[i], repartoNacional);
-        double cocienteActual = bases[i] / divisorActual;
-        if (ganador < 0 || cocienteActual > mejorCociente + EPS_ELECTORAL ||
-            (fabs(cocienteActual - mejorCociente) <= EPS_ELECTORAL &&
+        double cocienteActual = divisorActual <= 0.0 ? HUGE_VAL : bases[i] / divisorActual;
+        boolean actualInfinito = isinf(cocienteActual) ? TRUE : FALSE;
+        boolean mejorInfinito = isinf(mejorCociente) ? TRUE : FALSE;
+        boolean empate = FALSE;
+        boolean supera = FALSE;
+        if (actualInfinito == TRUE && mejorInfinito == TRUE) empate = TRUE;
+        else if (actualInfinito != TRUE && mejorInfinito != TRUE &&
+                 fabs(cocienteActual - mejorCociente) <= EPS_ELECTORAL) empate = TRUE;
+        else if (actualInfinito == TRUE ||
+                 (mejorInfinito != TRUE && cocienteActual > mejorCociente + EPS_ELECTORAL))
+            supera = TRUE;
+        if (ganador < 0 || supera == TRUE ||
+            (empate == TRUE &&
              (bases[i] > mejorBase + EPS_ELECTORAL ||
               (fabs(bases[i] - mejorBase) <= EPS_ELECTORAL && i < ganador)))) {
             ganador = i;
@@ -11074,7 +11086,7 @@ static int repartirPorDivisoresElectorales(const double *bases, const boolean *a
         asignados[ganador]++;
         repartidos++;
         if (detallado == TRUE)
-            printf("%d- %s :%d  (base=%.6f, divisor:%3.0f, cociente=%.6f)\n",
+            printf("%d- %s :%d  (base=%.6f, divisor=%.3f, cociente=%.6f)\n",
                    asiento + 1, partidos->partidos[ganador].nombre, asignados[ganador],
                    bases[ganador], divisor, cociente);
     }
@@ -11343,7 +11355,7 @@ void calculadoraElectoral(void) {
     if (strcmp(sistema.pais.nombre, "España") == 0 &&
         yesOrNo("¿Usar uno de los conjuntos de partidos y votos incluidos? ") == TRUE) {
         const char *elecciones[] = {
-            "estimacion-actual", "2023", "noviembre-2019", "abril-2019",
+            "2026", "2023", "noviembre-2019", "abril-2019",
             "2016", "2015", "2011", "2008"
         };
         string eleccion = elegirOpcion("Conjunto de votos", elecciones, 8);
@@ -11373,97 +11385,129 @@ void calculadoraElectoral(void) {
 /*****************************************************************************************************************/
 /************************ DATOS Y FACILIDADES ELECTORALES ESPECÍFICAS DE ESPAÑA **********************************/
 /*****************************************************************************************************************/
-/* Fuente histórica: Ministerio del Interior, hoja Congreso de Elecciones-Congreso.xlsx.
- * Las matrices guardan exclusivamente cantidades de votos provinciales.
- * ESTIMACION contiene cantidades proyectadas a partir de sus porcentajes autonómicos y la
- * participación provincial de 2023, ya materializadas como enteros en su propia matriz.
+/* Fuente: Ministerio del Interior.
+ * 2026 guarda el escrutinio provisional del 29 de noviembre de 2026, con el 99,99 % de las mesas
+ * y sin el voto exterior. EH Bildu en Navarra suma 85558 votos: la tabla provincial dejaba esa
+ * celda vacía y el escrutinio de la provincia la completa.
+ * Los demás conjuntos son resultados definitivos. Cada matriz guarda solo votos provinciales.
+ * Entran las candidaturas que alcanzaron al menos un 1,5 % en alguna provincia.
  */
 
 #define NUM_PROVINCIAS_ESPANNA 52
-#define NUM_PARTIDOS_ESTIMACION 13
-static const char *const NOMBRES_ESTIMACION[] = {
-    "PP", "PSOE", "VOX", "Frente Amplio", "Podemos", "SALF", "ERC",
-    "JxCat", "EH Bildu", "PNV", "Adelante Andalucía", "BNG", "CCa"
+
+#define NUM_PARTIDOS_2026 18
+static const char *const NOMBRES_2026[] = {
+    "PP", "PSOE", "VOX", "Frente Amplio", "SALF", "ERC", "JxCat", "EH Bildu", "PNV", "BNG", "CCa", "Compromís", "Adelante Andalucía", "UPC", "UPN-PP", "Geroa Bai", "Teruel Existe", "Soria Ya"
 };
-static const unsigned int VOTOS_ESTIMACION[NUM_PARTIDOS_ESTIMACION][NUM_PROVINCIAS_ESPANNA] = {
+static const unsigned int VOTOS_2026[NUM_PARTIDOS_2026][NUM_PROVINCIAS_ESPANNA] = {
     {
-        79607, 310761, 103761, 20919, 206334, 38947, 142453, 169656, 360643, 75419, 80541, 85826, 205783,
-        140025, 106421, 101844, 144898, 286058, 40959, 46588, 43668, 162419, 50715, 82948, 41460, 119100,
-        109435, 24950, 83815, 1390422, 254633, 274741, 110928, 78625, 38552, 126141, 241916, 78354, 79166,
-        117809, 35233, 342173, 20186, 49757, 26251, 139353, 496683, 125764, 41116, 179368, 11439, 12537
+        98758, 372744, 146997, 40739, 220870, 46088, 164729, 205728, 550894, 103256, 88831, 95708, 241889,
+        164195, 117506, 130827, 183775, 304829, 47174, 48664, 49878, 201709, 59291, 103287, 49058, 145634,
+        115155, 37510, 102807, 1660453, 332746, 352523, 0, 96775, 43753, 178195, 240551, 75654, 101267,
+        175015, 41541, 398405, 23794, 69946, 28983, 166392, 531535, 151515, 47724, 212539, 20407, 15308
     },
     {
-        60363, 247188, 82559, 39503, 171647, 26174, 126873, 124008, 803178, 142424, 54126, 76439, 163734,
-        95661, 84650, 77225, 115291, 168680, 31058, 87979, 97252, 129231, 38455, 65999, 31281, 94764,
-        73544, 55565, 49423, 824221, 202603, 145746, 81974, 46363, 25908, 149538, 142651, 52905, 53202,
-        139660, 23677, 272255, 13565, 110812, 19806, 105667, 395076, 84518, 27631, 135330, 8663, 5590
+        77440, 283722, 103836, 59970, 214851, 29989, 158903, 163370, 951757, 205995, 77382, 96047, 195205,
+        131289, 103030, 100872, 138949, 201429, 41932, 111646, 113122, 172788, 52797, 97525, 44357, 136908,
+        106084, 60244, 61268, 1044641, 219759, 229612, 125518, 56507, 35412, 183235, 195824, 71070, 64277,
+        176703, 30262, 359476, 17191, 131612, 26138, 140454, 425685, 114075, 35018, 156554, 17221, 19990
     },
     {
-        58306, 223539, 70031, 7661, 115944, 20708, 82246, 116157, 336102, 27619, 42823, 49552, 138887,
-        75037, 76551, 74593, 97795, 51234, 30000, 17061, 40696, 109620, 37145, 55983, 26797, 80383,
-        58186, 23252, 15012, 771534, 171858, 233387, 31723, 14082, 20498, 114284, 43328, 26881, 42092,
-        106735, 18733, 230940, 10733, 46371, 16967, 102066, 357278, 66868, 21861, 115931, 11106, 6517
+        50556, 215610, 98326, 10632, 115804, 20561, 70863, 120627, 328180, 25208, 37819, 43715, 149781,
+        62788, 70908, 60371, 89237, 59774, 23917, 11602, 49119, 121281, 37405, 61988, 21930, 80313,
+        49233, 22493, 11447, 669480, 204825, 217539, 32022, 11065, 17426, 121091, 42628, 34072, 37424,
+        114649, 16867, 209966, 6107, 65835, 15196, 104622, 317072, 55915, 18601, 110733, 6921, 3681
     },
     {
-        9246, 78230, 17990, 12328, 52718, 4046, 15854, 48466, 235005, 44447, 8366, 9552, 35677,
-        17332, 26790, 11829, 25122, 43983, 4757, 27456, 28455, 28159, 5890, 14381, 8213, 20649,
-        11367, 16258, 12887, 325141, 44147, 39185, 27348, 12089, 4005, 33983, 37196, 6917, 8223,
-        31739, 3660, 59324, 2097, 32423, 5200, 16185, 125033, 13064, 4271, 35531, 447, 473
+        5808, 0, 5128, 5062, 71496, 1892, 9473, 76139, 312642, 19310, 6593, 5268, 14768,
+        9612, 0, 7259, 17172, 12507, 2187, 9497, 16773, 13363, 6020, 5188, 7844, 8009,
+        6045, 5517, 1550, 513897, 26617, 32263, 13789, 1312, 2102, 0, 13161, 4387, 3843,
+        0, 2636, 38043, 753, 19167, 0, 12093, 0, 9669, 1830, 77083, 0, 0
     },
     {
-        4579, 0, 9445, 5834, 24896, 1881, 8025, 22899, 0, 21034, 3889, 4835, 18731,
-        8194, 0, 5858, 13189, 20805, 2356, 12993, 0, 14784, 2917, 7550, 4076, 10841,
-        5285, 0, 6096, 153729, 23177, 18545, 12922, 5719, 1862, 0, 17595, 3284, 3823,
-        0, 1701, 31145, 975, 0, 2581, 8015, 0, 6073, 1985, 17636, 207, 216
+        3318, 23405, 7914, 1484, 6208, 1213, 6159, 16065, 53423, 0, 2781, 3176, 21244,
+        0, 7287, 0, 10362, 5735, 1333, 0, 0, 11504, 3721, 7620, 1684, 6429,
+        3053, 0, 1311, 62033, 25630, 18881, 3019, 1249, 1157, 18102, 6114, 1901, 2100,
+        16137, 1108, 32498, 357, 9321, 947, 8103, 33280, 3778, 1166, 8584, 301, 423
     },
     {
-        6016, 23019, 6907, 795, 11941, 2135, 8495, 11978, 34677, 2866, 4416, 5118, 13698,
-        7738, 7883, 7697, 9645, 5286, 3096, 1770, 4199, 10811, 3833, 5521, 2770, 7928,
-        6000, 2399, 1549, 79391, 16949, 24079, 3282, 1453, 2114, 11804, 4470, 2725, 4341,
-        11025, 1932, 22776, 1107, 4784, 1754, 10532, 36791, 6896, 2254, 11982, 1143, 678
+        0, 0, 0, 0, 0, 0, 0, 0, 621012, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 81338, 0, 0, 0, 0, 0,
+        0, 51467, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 95703, 0, 0, 0, 0, 0, 0, 0, 0
     },
     {
-        0, 0, 0, 0, 0, 0, 0, 0, 471343, 0, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0, 57072, 0, 0, 0, 0, 0,
-        0, 32608, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 65030, 0, 0, 0, 0, 0, 0, 0, 0
+        0, 0, 0, 0, 0, 0, 0, 0, 282308, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 70905, 0, 0, 0, 0, 0,
+        0, 34823, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 40859, 0, 0, 0, 0, 0, 0, 0, 0
     },
     {
-        0, 0, 0, 0, 0, 0, 0, 0, 294756, 0, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0, 35690, 0, 0, 0, 0, 0,
-        0, 20392, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 40667, 0, 0, 0, 0, 0, 0, 0, 0
-    },
-    {
-        0, 0, 0, 43291, 0, 0, 0, 0, 0, 156081, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 96415, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 59857, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 54179, 0, 0, 0, 0, 0, 204017, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 170527, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 85558, 0, 0, 0, 0, 0, 0,
         0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
     },
     {
-        0, 0, 0, 36375, 0, 0, 0, 0, 0, 131145, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 81011, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 26726, 0, 0, 0, 0, 0, 149914, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 80427, 0, 0, 0, 0, 0, 0,
         0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
         0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
     },
     {
-        0, 0, 24414, 0, 0, 0, 0, 0, 0, 0, 0, 0, 48419,
-        0, 0, 0, 34094, 0, 0, 0, 0, 38216, 0, 19517, 0, 28024,
-        0, 0, 0, 0, 59914, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 80511, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
-    },
-    {
         0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 93116, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 27283, 0, 0, 0, 0, 25594, 0, 0, 78747, 0, 0,
+        0, 0, 0, 0, 135365, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 24284, 0, 0, 0, 0, 22282, 0, 0, 105141, 0, 0,
         0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
     },
     {
         0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
         0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 65426, 0, 0, 0,
-        61105, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 69624, 0, 0, 0,
+        59442, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
     },
+    {
+        0, 101615, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 40258, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 253854, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 8007, 0, 0, 0, 0, 0, 0, 0, 0, 0, 117288,
+        0, 0, 0, 48715, 0, 0, 0, 0, 46051, 0, 21972, 0, 14798,
+        0, 0, 0, 0, 103562, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 181034, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 47309, 0, 0, 0,
+        30048, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 118540, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 6090, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 6865, 0, 0, 0, 0, 0, 0, 0
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 4248, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    }
 };
 
 #define NUM_PARTIDOS_2023 17
@@ -12335,10 +12379,10 @@ static boolean obtenerDatosEleccionEspanna(
     *nombres = NULL;
     *numPartidos = 0;
     *votos = NULL;
-    if (strcasecmp(eleccion, "estimacion") == 0 || strcasecmp(eleccion, "estimacion-actual") == 0) {
-        *nombres = NOMBRES_ESTIMACION;
-        *numPartidos = NUM_PARTIDOS_ESTIMACION;
-        *votos = VOTOS_ESTIMACION;
+    if (strcasecmp(eleccion, "2026") == 0) {
+        *nombres = NOMBRES_2026;
+        *numPartidos = NUM_PARTIDOS_2026;
+        *votos = VOTOS_2026;
     } else if (strcasecmp(eleccion, "2023") == 0) {
         *nombres = NOMBRES_2023; *numPartidos = NUM_PARTIDOS_2023; *votos = VOTOS_2023;
     } else if (strcasecmp(eleccion, "noviembre-2019") == 0 || strcasecmp(eleccion, "2019-11") == 0) {
@@ -12369,7 +12413,7 @@ partidosPoliticos crearPartidosEleccionEspanna(string eleccion) {
 }
 
 partidosPoliticos crearPartidosPilotoEspanna(void) {
-    return crearPartidosEleccionEspanna("estimacion");
+    return crearPartidosEleccionEspanna("2026");
 }
 
 static int indiceProvinciaElectoral(const char *nombre) {
@@ -12437,5 +12481,5 @@ matrizVotos crearVotosEleccionEspanna(const pais *p, string eleccion) {
 }
 
 matrizVotos crearVotosPilotoEspanna(const pais *p) {
-    return crearVotosEleccionEspanna(p, "estimacion");
+    return crearVotosEleccionEspanna(p, "2026");
 }
