@@ -2050,8 +2050,9 @@ La distribución provincial corresponde a la convocatoria de las elecciones gene
 - **matrizVotos crearVotosPilotoEspanna(const pais \*p)**: Carga los votos provinciales de 2026.
 - **partidosPoliticos crearPartidosEleccionEspanna(string eleccion)**: Crea las candidaturas del conjunto solicitado.
 - **matrizVotos crearVotosEleccionEspanna(const pais \*p, string eleccion)**: Suma los votos provinciales que corresponden al mapa territorial recibido.
+- **matrizVotos crearVotosCeraProvincialEspanna(string eleccion)**: Devuelve el voto CERA de cada candidatura en las 52 provincias.
 
-Los identificadores disponibles son `2026`, `2023`, `noviembre-2019`, `abril-2019`, `2016`, `2015`, `2011` y `2008`. La calculadora los presenta en un selector. Los conjuntos guardan únicamente votos absolutos de las 52 provincias. Son resultados definitivos del Congreso publicados por el Ministerio del Interior. Entran las candidaturas que alcanzaron al menos un 1,5 % en alguna provincia.
+Los identificadores disponibles son `2026`, `2023`, `noviembre-2019`, `abril-2019`, `2016`, `2015`, `2011` y `2008`. La calculadora los presenta en un selector. Los conjuntos guardan únicamente votos absolutos de las 52 provincias, y ese total incluye el voto CERA. `crearVotosCeraProvincialEspanna` devuelve aparte solo el voto CERA, para poder restarlo. El de `2026` es el publicado hasta el 8 de diciembre y se toma como final. Diciembre de 2015 no lo publica partido a partido: el libro del Ministerio solo da el total provincial de votos a candidaturas, 87978. Entran las candidaturas que alcanzaron al menos un 1,5 % en alguna provincia.
 
 En un mapa provincial se usan los votos de la provincia. En uno autonómico se suman los votos de todas sus provincias y en circunscripción única se agregan las 52 provincias. Los porcentajes se calculan después sobre la suma de todos los partidos incluidos.
 

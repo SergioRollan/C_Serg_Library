@@ -1288,6 +1288,7 @@ matrizVotos crearMatrizVotosPorTeclado(const pais *p, const partidosPoliticos *p
                                        boolean sonPorcentajes);
 matrizVotos crearVotosPilotoEspanna(const pais *p);
 matrizVotos crearVotosEleccionEspanna(const pais *p, string eleccion);
+matrizVotos crearVotosCeraProvincialEspanna(string eleccion);
 void liberarMatrizVotos(matrizVotos *votos);
 
 // calculadora electoral: reparto y presentación
